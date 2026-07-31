@@ -29,3 +29,14 @@ class RecordPage(BaseModel):
     page: int
     page_size: int
     items: list[RecordOut]
+
+class RecordHistoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    record_id: int
+    action: str
+    old_data: dict | None
+    new_data: dict | None
+    changed_by: str | None
+    changed_at: datetime

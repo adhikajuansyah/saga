@@ -5,10 +5,12 @@ export async function listRecords(
   slug: string,
   page: number,
   pageSize: number,
-  search?: string
+  search?: string,
+  sortBy?: string,
+  sortDir: string = "desc"
 ): Promise<RecordPage> {
   const response = await apiClient.get(`/business-cases/${slug}/records`, {
-    params: { page, page_size: pageSize, search: search || undefined },
+    params: { page, page_size: pageSize, search: search || undefined, sort_by: sortBy || undefined, sort_dir: sortDir },
   });
   return response.data as RecordPage;
 }
@@ -35,9 +37,27 @@ export async function deleteRecord(slug: string, recordId: number): Promise<Reco
   return response.data as RecordItem;
 }
 
-export async function exportRecords(slug: string): Promise<Blob> {
+export async function exportRecords(slug: string, format: string = "csv"): Promise<Blob> {
   const response = await apiClient.get(`/business-cases/${slug}/export`, {
+    params: { format },
     responseType: "blob",
   });
   return response.data as Blob;
+}
+
+export async function importRecords(slug: string, file: File): Promise<{ message: string; count: number }> {
+  const formData = new FormData();
+  formData.append("file", file);
+  
+  const response = await apiClient.post(`/business-cases/${slug}/records/import`, formData, {
+    headers: {
+      "Content-Type": "multipart/form-data",
+    },
+  });
+  return response.data;
+}
+
+export async function getRecordHistory(slug: string, recordId: number) {
+  const response = await apiClient.get(`/business-cases/${slug}/records/${recordId}/history`);
+  return response.data;
 }
