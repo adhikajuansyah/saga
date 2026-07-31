@@ -256,8 +256,42 @@ th {
 }
 
 /* Tables */
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
 .dynamic-table {
   background: var(--surface);
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+
+.dynamic-table th, .dynamic-table td {
+  border: 1px solid var(--border);
+  padding: 10px 14px;
+}
+
+.dynamic-table th.sticky-actions,
+.dynamic-table td.sticky-actions {
+  position: sticky;
+  right: 0;
+  border-left: 2px solid var(--border);
+  box-shadow: -4px 0 6px -2px rgba(0,0,0,0.05);
+}
+
+.dynamic-table th.sticky-actions {
+  background: #ececf2;
+  z-index: 3;
+}
+
+.dynamic-table td.sticky-actions {
+  background: var(--surface);
+  z-index: 2;
 }
 
 .empty-row {

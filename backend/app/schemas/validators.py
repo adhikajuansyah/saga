@@ -33,11 +33,11 @@ def _make_validator(field: FieldDefinition):
 
             max_length = rule.get("max_length")
             if max_length is not None and len(value) > max_length:
-                raise ValueError(f"{field_name} must be at most {max_length} characters")
+                raise ValueError(f"teks terlalu panjang (maksimal {max_length} karakter).")
 
             pattern = rule.get("regex")
             if pattern and not re.fullmatch(pattern, value):
-                raise ValueError(f"{field_name} does not match required format")
+                raise ValueError(f"format isian tidak sesuai aturan. Silakan perbaiki atau hubungi Admin.")
 
         return value
 
@@ -69,7 +69,7 @@ def build_record_model(field_definitions: list[FieldDefinition], partial: bool =
 
             def dropdown_validate(cls, value, field_name=f.field_name, options=options):
                 if value is not None and value not in options:
-                    raise ValueError(f"{field_name} must be one of {options}")
+                    raise ValueError(f"isian '{value}' tidak valid. Pilihan yang ada hanya: {', '.join(options)}. Silakan perbaiki file Excel Anda atau hubungi Admin jika ada pertanyaan.")
                 return value
 
             validators[f"_validate_dropdown_{f.field_name}"] = field_validator(

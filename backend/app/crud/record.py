@@ -1,7 +1,9 @@
+import copy
 from sqlalchemy import String, cast, func
 from sqlalchemy.orm import Session
 
 from app.models.record import Record
+from app.models.history import RecordHistory
 
 
 def list_records(
@@ -11,6 +13,8 @@ def list_records(
     page_size: int = 20,
     search: str | None = None,
     include_inactive: bool = False,
+    sort_by: str | None = None,
+    sort_dir: str = "desc",
 ):
     query = db.query(Record).filter(Record.business_case_id == business_case_id)
     if not include_inactive:
@@ -21,9 +25,22 @@ def list_records(
         )
 
     total = query.count()
+    
+    if sort_by:
+        if sort_by in ["id", "created_at", "updated_at", "created_by", "updated_by"]:
+            order_col = getattr(Record, sort_by)
+        else:
+            order_col = func.json_extract(Record.data, f"$.{sort_by}")
+            
+        if sort_dir.lower() == "asc":
+            query = query.order_by(order_col.asc())
+        else:
+            query = query.order_by(order_col.desc())
+    else:
+        query = query.order_by(Record.id.desc())
+
     items = (
-        query.order_by(Record.id.desc())
-        .offset((page - 1) * page_size)
+        query.offset((page - 1) * page_size)
         .limit(page_size)
         .all()
     )
@@ -63,22 +80,54 @@ def create_record(db: Session, business_case_id: int, data: dict, username: str)
         updated_by=username,
     )
     db.add(record)
+    db.flush()
+    history = RecordHistory(
+        record_id=record.id,
+        business_case_id=business_case_id,
+        action="CREATE",
+        old_data=None,
+        new_data=data,
+        changed_by=username
+    )
+    db.add(history)
     db.commit()
     db.refresh(record)
     return record
 
 
 def update_record(db: Session, record: Record, data: dict, username: str) -> Record:
+    old_data = copy.deepcopy(record.data)
     record.data = {**record.data, **data}
     record.updated_by = username
+    
+    history = RecordHistory(
+        record_id=record.id,
+        business_case_id=record.business_case_id,
+        action="UPDATE",
+        old_data=old_data,
+        new_data=record.data,
+        changed_by=username
+    )
+    db.add(history)
     db.commit()
     db.refresh(record)
     return record
 
 
 def soft_delete_record(db: Session, record: Record, username: str) -> Record:
+    old_data = copy.deepcopy(record.data)
     record.is_active = False
     record.updated_by = username
+    
+    history = RecordHistory(
+        record_id=record.id,
+        business_case_id=record.business_case_id,
+        action="DELETE",
+        old_data=old_data,
+        new_data=None,
+        changed_by=username
+    )
+    db.add(history)
     db.commit()
     db.refresh(record)
     return record
