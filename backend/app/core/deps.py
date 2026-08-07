@@ -37,5 +37,7 @@ def require_role(*roles: UserRole):
     return checker
 
 
-require_admin = require_role(UserRole.admin)
-require_editor = require_role(UserRole.admin, UserRole.editor)
+require_superuser = require_role(UserRole.superuser)
+require_company_admin = require_role(UserRole.superuser, UserRole.company_admin)
+require_division_admin = require_role(UserRole.superuser, UserRole.company_admin, UserRole.division_admin)
+require_member = require_role(UserRole.superuser, UserRole.company_admin, UserRole.division_admin, UserRole.member)

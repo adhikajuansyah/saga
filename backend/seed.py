@@ -8,6 +8,8 @@ from app.database import SessionLocal
 from app.models.business_case import BusinessCase
 from app.models.field_definition import FieldDefinition, FieldType
 from app.models.user import UserRole
+from app.models.company import Company
+from app.models.division import Division
 
 REFERRAL_STAFF_FIELDS = [
     dict(
@@ -93,12 +95,28 @@ REFERRAL_STAFF_FIELDS = [
 def seed():
     db = SessionLocal()
     try:
+        company = db.query(Company).filter(Company.name == "Hela HQ").first()
+        if not company:
+            company = Company(name="Hela HQ")
+            db.add(company)
+            db.commit()
+            db.refresh(company)
+            
+        division = db.query(Division).filter(Division.name == "Data & Analytics").first()
+        if not division:
+            division = Division(name="Data & Analytics", company_id=company.id)
+            db.add(division)
+            db.commit()
+            db.refresh(division)
+
         if not get_user_by_username(db, settings.seed_admin_username):
             create_user(
                 db,
                 username=settings.seed_admin_username,
                 password=settings.seed_admin_password,
-                role=UserRole.admin,
+                role=UserRole.superuser,
+                company_id=company.id,
+                division_id=division.id,
             )
             print(f"Created admin user '{settings.seed_admin_username}'")
 
@@ -108,6 +126,7 @@ def seed():
                 name="Referral Staff",
                 slug="referral-staff",
                 description="Staff referral rewards program",
+                division_id=division.id,
             )
             db.add(business_case)
             db.commit()

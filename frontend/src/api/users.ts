@@ -15,6 +15,8 @@ export async function createUser(payload: {
   username: string;
   password: string;
   role: UserRole;
+  company_id?: number;
+  division_id?: number;
 }): Promise<User> {
   const response = await apiClient.post("/users", payload);
   return response.data as User;
@@ -22,7 +24,7 @@ export async function createUser(payload: {
 
 export async function updateUser(
   userId: number,
-  payload: { role?: UserRole; password?: string }
+  payload: { username?: string; role?: UserRole; password?: string }
 ): Promise<User> {
   const response = await apiClient.put(`/users/${userId}`, payload);
   return response.data as User;

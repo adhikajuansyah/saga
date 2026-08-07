@@ -7,30 +7,45 @@ import { useAuth } from "../context/AuthContext";
 
 export default function BusinessCaseListPage() {
   const [businessCases, setBusinessCases] = useState<BusinessCase[]>([]);
+  const [divisions, setDivisions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
+  const [divisionId, setDivisionId] = useState<number | "">("");
   const [error, setError] = useState<string | null>(null);
   const { user } = useAuth();
+
+  const canCreate = user && ["superuser", "company_admin", "division_admin"].includes(user.role);
 
   function load() {
     setLoading(true);
     listBusinessCases()
       .then(setBusinessCases)
       .finally(() => setLoading(false));
+
+    if (canCreate) {
+      import("../api/organizations").then(({ listDivisions }) => {
+        listDivisions().then(divs => {
+          setDivisions(divs);
+          if (user?.division_id) setDivisionId(user.division_id);
+          else if (divs.length > 0) setDivisionId(divs[0].id);
+        }).catch(() => {});
+      });
+    }
   }
 
   useEffect(() => {
     load();
-  }, []);
+  }, [user]);
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
+    if (!divisionId) return;
     setError(null);
     try {
-      await createBusinessCase({ name, slug, description: description || undefined });
+      await createBusinessCase({ name, slug, description: description || undefined, division_id: Number(divisionId) });
       setName("");
       setSlug("");
       setDescription("");
@@ -47,7 +62,7 @@ export default function BusinessCaseListPage() {
     <div className="page">
       <div className="page-header">
         <h1>Business Cases</h1>
-        {user?.role === "admin" && (
+        {canCreate && (
           <button onClick={() => setShowForm((v) => !v)}>
             {showForm ? "Cancel" : "New Business Case"}
           </button>
@@ -56,6 +71,16 @@ export default function BusinessCaseListPage() {
 
       {showForm && (
         <form className="inline-form" onSubmit={handleCreate}>
+          {["superuser", "company_admin"].includes(user?.role || "") && (
+            <div className="form-row">
+              <label>Division</label>
+              <select value={divisionId} onChange={(e) => setDivisionId(Number(e.target.value))} required>
+                {divisions.map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="form-row">
             <label>Name</label>
             <input value={name} onChange={(e) => setName(e.target.value)} required />
@@ -84,7 +109,7 @@ export default function BusinessCaseListPage() {
             </div>
             <div className="bc-links">
               <Link to={`/bu/${bc.slug}`}>Records</Link>
-              {user?.role === "admin" && <Link to={`/admin/business-cases/${bc.slug}/schema`}>Edit Schema</Link>}
+              {canCreate && <Link to={`/admin/business-cases/${bc.slug}/schema`}>Edit Schema</Link>}
             </div>
           </li>
         ))}

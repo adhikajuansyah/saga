@@ -14,6 +14,7 @@ export async function getBusinessCase(slug: string): Promise<BusinessCaseDetail>
 export async function createBusinessCase(payload: {
   name: string;
   slug: string;
+  division_id: number;
   description?: string;
 }): Promise<BusinessCase> {
   const response = await apiClient.post("/business-cases", payload);

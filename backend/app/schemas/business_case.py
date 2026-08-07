@@ -8,6 +8,7 @@ from app.schemas.field_definition import FieldDefinitionOut
 class BusinessCaseBase(BaseModel):
     name: str
     slug: str
+    division_id: int
     description: str | None = None
 
 
