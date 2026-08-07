@@ -1,49 +1,64 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { listBusinessCases } from "../api/businessCases";
 import { extractErrorMessage } from "../api/errors";
 import {
   createUser,
   deleteUser,
-  getUserPermissions,
-  grantPermission,
   listUsers,
-  revokePermission,
   updateUser,
 } from "../api/users";
-import type { BusinessCase, User, UserRole } from "../types";
+import { listCompanies, listDivisions } from "../api/organizations";
+import { getSystemLogs, type SystemLog } from "../api/logs";
+import { useAuth } from "../context/AuthContext";
+import type { User, UserRole, Company, Division } from "../types";
+import SystemLogViewer from "../components/SystemLogViewer";
 
-const ROLES: UserRole[] = ["admin", "editor", "viewer"];
-
-interface PermissionSet {
-  [userId: number]: Set<number>;
-}
+const ROLES: UserRole[] = ["superuser", "company_admin", "division_admin", "member"];
 
 export default function UsersPage() {
+  const { user: currentUser } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
-  const [businessCases, setBusinessCases] = useState<BusinessCase[]>([]);
-  const [permissions, setPermissions] = useState<PermissionSet>({});
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [divisions, setDivisions] = useState<Division[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
-  const [expandedUser, setExpandedUser] = useState<number | null>(null);
+  const [selectedRoleFilter, setSelectedRoleFilter] = useState<UserRole>("superuser");
+  
+  // Update default filter when user loads
+  useEffect(() => {
+    if (currentUser) {
+      if (currentUser.role === "company_admin") setSelectedRoleFilter("company_admin");
+      else if (currentUser.role === "division_admin") setSelectedRoleFilter("division_admin");
+    }
+  }, [currentUser]);
+  // Log Viewer
+  const [viewingLogsFor, setViewingLogsFor] = useState<User | null>(null);
+  const [logs, setLogs] = useState<SystemLog[]>([]);
+  const [loadingLogs, setLoadingLogs] = useState(false);
 
   // Create form state
   const [newUsername, setNewUsername] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [newRole, setNewRole] = useState<UserRole>("viewer");
+  const [newRole, setNewRole] = useState<UserRole>("member");
+  const [newCompanyId, setNewCompanyId] = useState<number | "">("");
+  const [newDivisionId, setNewDivisionId] = useState<number | "">("");
   const [createError, setCreateError] = useState<string | null>(null);
 
-  // Edit role state
-  const [editingRole, setEditingRole] = useState<{ userId: number; role: UserRole } | null>(null);
-
-  // Reset password state
-  const [resetPassword, setResetPassword] = useState<{ userId: number; value: string } | null>(null);
+  // Edit user state
+  const [editingUser, setEditingUser] = useState<{ id: number; username: string; role: UserRole; password: string; company_id: number | ""; division_id: number | "" } | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   async function load() {
     setLoading(true);
-    const [us, bcs] = await Promise.all([listUsers(), listBusinessCases()]);
+    const [us, comps, divs] = await Promise.all([
+      listUsers(),
+      listCompanies(),
+      listDivisions()
+    ]);
     setUsers(us);
-    setBusinessCases(bcs);
+    setCompanies(comps);
+    setDivisions(divs);
     setLoading(false);
   }
 
@@ -51,32 +66,22 @@ export default function UsersPage() {
     load();
   }, []);
 
-  async function loadPermissions(userId: number) {
-    const perms = await getUserPermissions(userId);
-    setPermissions((prev) => ({
-      ...prev,
-      [userId]: new Set(perms.map((p) => p.business_case_id)),
-    }));
-  }
-
-  async function toggleExpand(userId: number) {
-    if (expandedUser === userId) {
-      setExpandedUser(null);
-      return;
-    }
-    setExpandedUser(userId);
-    setActionError(null);
-    await loadPermissions(userId);
-  }
-
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
     setCreateError(null);
     try {
-      await createUser({ username: newUsername, password: newPassword, role: newRole });
+      await createUser({ 
+        username: newUsername, 
+        password: newPassword, 
+        role: newRole,
+        company_id: newCompanyId ? Number(newCompanyId) : undefined,
+        division_id: newDivisionId ? Number(newDivisionId) : undefined
+      });
       setNewUsername("");
       setNewPassword("");
-      setNewRole("viewer");
+      setNewRole("member");
+      setNewCompanyId("");
+      setNewDivisionId("");
       setShowCreate(false);
       await load();
     } catch (err) {
@@ -90,51 +95,71 @@ export default function UsersPage() {
     try {
       await deleteUser(userId);
       await load();
-      if (expandedUser === userId) setExpandedUser(null);
     } catch (err) {
       setActionError(extractErrorMessage(err, "Failed to delete user"));
     }
   }
 
-  async function handleRoleChange(userId: number) {
-    if (!editingRole || editingRole.userId !== userId) return;
-    setActionError(null);
+  async function handleViewLogs(userItem: User) {
+    setViewingLogsFor(userItem);
+    setLoadingLogs(true);
+    setLogs([]);
     try {
-      await updateUser(userId, { role: editingRole.role });
-      setEditingRole(null);
+      const fetchedLogs = await getSystemLogs("user", userItem.id);
+      setLogs(fetchedLogs);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoadingLogs(false);
+    }
+  }
+
+  async function handleEditSave(event: FormEvent) {
+    event.preventDefault();
+    if (!editingUser) return;
+    setEditError(null);
+    setSaving(true);
+    try {
+      await updateUser(editingUser.id, {
+        username: editingUser.username.trim(),
+        role: editingUser.role,
+        password: editingUser.password.trim() || undefined,
+        // Optional company/division updates can go here if the backend supports it,
+        // but typically roles are what get updated.
+      });
+      setEditingUser(null);
       await load();
     } catch (err) {
-      setActionError(extractErrorMessage(err, "Failed to update role"));
+      setEditError(extractErrorMessage(err, "Failed to update user"));
+    } finally {
+      setSaving(false);
     }
   }
 
-  async function handlePasswordReset(userId: number) {
-    if (!resetPassword || resetPassword.userId !== userId || !resetPassword.value.trim()) return;
-    setActionError(null);
-    try {
-      await updateUser(userId, { password: resetPassword.value });
-      setResetPassword(null);
-    } catch (err) {
-      setActionError(extractErrorMessage(err, "Failed to reset password"));
-    }
-  }
+  if (loading || !currentUser) return <div className="page">Loading...</div>;
 
-  async function handleTogglePermission(userId: number, bcId: number) {
-    setActionError(null);
-    const userPerms = permissions[userId] ?? new Set<number>();
-    try {
-      if (userPerms.has(bcId)) {
-        await revokePermission(userId, bcId);
-      } else {
-        await grantPermission(userId, bcId);
-      }
-      await loadPermissions(userId);
-    } catch (err) {
-      setActionError(extractErrorMessage(err, "Failed to update permission"));
-    }
-  }
+  // Compute allowed roles for creation
+  const allowedRoles = ROLES.filter(r => {
+    if (currentUser.role === "superuser") return r !== "superuser";
+    if (currentUser.role === "company_admin") return r === "division_admin" || r === "member";
+    if (currentUser.role === "division_admin") return r === "member";
+    return false;
+  });
 
-  if (loading) return <div className="page">Loading...</div>;
+  // Compute roles allowed in the filter dropdown
+  const viewableRoles = ROLES.filter(r => {
+    if (currentUser.role === "superuser") return true;
+    if (currentUser.role === "company_admin") return r !== "superuser";
+    if (currentUser.role === "division_admin") return r !== "superuser" && r !== "company_admin";
+    return false;
+  });
+
+  const availableDivisions = divisions.filter(d => 
+    newCompanyId ? d.company_id === Number(newCompanyId) : 
+    currentUser.role === "company_admin" ? d.company_id === currentUser.company_id : true
+  );
+
+  const filteredUsers = users.filter((u) => u.role === selectedRoleFilter);
 
   return (
     <div className="page">
@@ -143,6 +168,20 @@ export default function UsersPage() {
         <button onClick={() => { setShowCreate((v) => !v); setCreateError(null); }}>
           {showCreate ? "Cancel" : "New User"}
         </button>
+      </div>
+
+      <div style={{ marginBottom: 16 }}>
+        <label style={{ marginRight: 8, fontWeight: "bold" }}>Filter Role: </label>
+        <select value={selectedRoleFilter} onChange={(e) => setSelectedRoleFilter(e.target.value as UserRole)} style={{ padding: "4px 8px" }}>
+          {viewableRoles.map(role => {
+            const count = users.filter(u => u.role === role).length;
+            return (
+              <option key={role} value={role}>
+                {role.replace("_", " ").toUpperCase()} ({count})
+              </option>
+            );
+          })}
+        </select>
       </div>
 
       {showCreate && (
@@ -162,10 +201,32 @@ export default function UsersPage() {
           </div>
           <div className="form-row">
             <label>Role</label>
-            <select value={newRole} onChange={(e) => setNewRole(e.target.value as UserRole)}>
-              {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+            <select value={newRole} onChange={(e) => {
+              setNewRole(e.target.value as UserRole);
+              setNewCompanyId("");
+              setNewDivisionId("");
+            }}>
+              {allowedRoles.map((r) => <option key={r} value={r}>{r}</option>)}
             </select>
           </div>
+          {currentUser.role === "superuser" && ["company_admin", "division_admin", "member"].includes(newRole) && (
+            <div className="form-row">
+              <label>Company</label>
+              <select value={newCompanyId} onChange={(e) => { setNewCompanyId(e.target.value ? Number(e.target.value) : ""); setNewDivisionId(""); }} required>
+                <option value="">-- Select Company --</option>
+                {companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+          )}
+          {(currentUser.role === "superuser" || currentUser.role === "company_admin") && ["division_admin", "member"].includes(newRole) && (
+            <div className="form-row">
+              <label>Division</label>
+              <select value={newDivisionId} onChange={(e) => setNewDivisionId(e.target.value ? Number(e.target.value) : "")} required>
+                <option value="">-- Select Division --</option>
+                {availableDivisions.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+            </div>
+          )}
           {createError && <div className="form-error">{createError}</div>}
           <div className="form-actions">
             <button type="submit">Create User</button>
@@ -175,108 +236,118 @@ export default function UsersPage() {
 
       {actionError && <div className="form-error" style={{ marginBottom: 12 }}>{actionError}</div>}
 
-      <table>
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Username</th>
-            <th>Role</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {users.map((user) => (
-            <>
+      <div className="table-responsive">
+        <table className="dynamic-table">
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Role</th>
+              {(selectedRoleFilter === "company_admin" || selectedRoleFilter === "division_admin" || selectedRoleFilter === "member") && <th>Company</th>}
+              {(selectedRoleFilter === "division_admin" || selectedRoleFilter === "member") && <th>Division</th>}
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredUsers.length === 0 && (
+              <tr>
+                <td colSpan={3} className="empty-row">No users found for this role</td>
+              </tr>
+            )}
+            {filteredUsers.map((user) => (
               <tr key={user.id}>
-                <td>{user.id}</td>
                 <td>{user.username}</td>
                 <td>
-                  {editingRole?.userId === user.id ? (
-                    <span style={{ display: "flex", gap: 6 }}>
-                      <select
-                        value={editingRole.role}
-                        onChange={(e) => setEditingRole({ userId: user.id, role: e.target.value as UserRole })}
-                      >
-                        {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-                      </select>
-                      <button onClick={() => handleRoleChange(user.id)}>Save</button>
-                      <button onClick={() => setEditingRole(null)}>Cancel</button>
-                    </span>
-                  ) : (
-                    <span className={`role-badge role-${user.role}`}>{user.role}</span>
-                  )}
+                  <span className={`role-badge role-${user.role}`}>{user.role.replace("_", " ")}</span>
                 </td>
+                {(selectedRoleFilter === "company_admin" || selectedRoleFilter === "division_admin" || selectedRoleFilter === "member") && (
+                  <td>{companies.find(c => c.id === user.company_id)?.name || "-"}</td>
+                )}
+                {(selectedRoleFilter === "division_admin" || selectedRoleFilter === "member") && (
+                  <td>{divisions.find(d => d.id === user.division_id)?.name || "-"}</td>
+                )}
                 <td>
                   <div className="actions-cell">
-                    {editingRole?.userId !== user.id && (
-                      <button onClick={() => { setEditingRole({ userId: user.id, role: user.role }); setActionError(null); }}>
-                        Change Role
-                      </button>
-                    )}
-                    {resetPassword?.userId === user.id ? (
-                      <span style={{ display: "flex", gap: 6 }}>
-                        <input
-                          type="password"
-                          placeholder="New password"
-                          value={resetPassword.value}
-                          onChange={(e) => setResetPassword({ userId: user.id, value: e.target.value })}
-                        />
-                        <button onClick={() => handlePasswordReset(user.id)}>Save</button>
-                        <button onClick={() => setResetPassword(null)}>Cancel</button>
-                      </span>
-                    ) : (
-                      <button onClick={() => { setResetPassword({ userId: user.id, value: "" }); setActionError(null); }}>
-                        Reset Password
-                      </button>
-                    )}
-                    {user.role !== "admin" && (
-                      <button
-                        onClick={() => toggleExpand(user.id)}
-                        style={{ background: expandedUser === user.id ? "#6b6375" : undefined, borderColor: expandedUser === user.id ? "#6b6375" : undefined }}
-                      >
-                        {expandedUser === user.id ? "Hide Permissions" : "Permissions"}
-                      </button>
-                    )}
+                    <button
+                      onClick={() => {
+                        setEditingUser({ 
+                          id: user.id, username: user.username, role: user.role, password: "", 
+                          company_id: user.company_id || "", division_id: user.division_id || "" 
+                        });
+                        setEditError(null);
+                      }}
+                    >
+                      Edit
+                    </button>
                     <button className="danger" onClick={() => handleDelete(user.id, user.username)}>
                       Delete
                     </button>
+                    {user.role !== "superuser" && (
+                      <button className="secondary" onClick={() => handleViewLogs(user)}>
+                        Log
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>
-              {expandedUser === user.id && (
-                <tr key={`${user.id}-perms`}>
-                  <td colSpan={4}>
-                    <div className="permissions-panel">
-                      <strong>Business Case Access</strong>
-                      <p style={{ margin: "4px 0 10px", color: "var(--text-muted)", fontSize: 13 }}>
-                        Toggle which business cases this user can see and edit.
-                      </p>
-                      <div className="permissions-grid">
-                        {businessCases.map((bc) => {
-                          const granted = permissions[user.id]?.has(bc.id) ?? false;
-                          return (
-                            <label key={bc.id} className="permission-item">
-                              <input
-                                type="checkbox"
-                                checked={granted}
-                                onChange={() => handleTogglePermission(user.id, bc.id)}
-                              />
-                              <span>{bc.name}</span>
-                            </label>
-                          );
-                        })}
-                        {businessCases.length === 0 && (
-                          <span style={{ color: "var(--text-muted)", fontSize: 13 }}>No business cases exist yet.</span>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                </tr>
-              )}
-            </>
-          ))}
-        </tbody>
-      </table>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {editingUser && (
+        <div className="modal-overlay" onClick={() => !saving && setEditingUser(null)}>
+          <div className="modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Edit User</h2>
+              <button className="secondary" onClick={() => setEditingUser(null)} disabled={saving}>Close</button>
+            </div>
+            <form onSubmit={handleEditSave}>
+              <div className="form-row">
+                <label>Username</label>
+                <input
+                  value={editingUser.username}
+                  onChange={(e) => setEditingUser({ ...editingUser, username: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="form-row">
+                <label>Role</label>
+                <select
+                  value={editingUser.role}
+                  onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value as UserRole })}
+                >
+                  {allowedRoles.map((r) => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </div>
+              <div className="form-row">
+                <label>New Password</label>
+                <input
+                  type="password"
+                  placeholder="Leave blank to keep current password"
+                  value={editingUser.password}
+                  onChange={(e) => setEditingUser({ ...editingUser, password: e.target.value })}
+                />
+              </div>
+              {editError && <div className="form-error">{editError}</div>}
+              <div className="form-actions">
+                <button type="submit" disabled={saving}>{saving ? "Saving..." : "Save"}</button>
+                <button type="button" className="secondary" onClick={() => setEditingUser(null)} disabled={saving}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {viewingLogsFor && (
+        <SystemLogViewer 
+          entityName={viewingLogsFor.username} 
+          logs={logs} 
+          loading={loadingLogs} 
+          onClose={() => setViewingLogsFor(null)} 
+        />
+      )}
     </div>
   );
 }

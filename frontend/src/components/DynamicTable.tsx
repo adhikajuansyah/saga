@@ -19,28 +19,28 @@ export default function DynamicTable({ fields, records, canEdit, onEdit, onDelet
         <thead>
         <tr>
           {fields.map((field) => (
-            <th 
+            <th
               key={field.field_name}
               onClick={() => onSort(field.field_name)}
-              style={{ cursor: "pointer", userSelect: "none" }}
+              className="sortable"
             >
               {field.field_label}
               {sortColumn === field.field_name ? (
                 sortDirection === "asc" ? " ▲" : " ▼"
               ) : (
-                <span style={{ opacity: 0.2 }}> ↕</span>
+                <span className="sort-hint"> ↕</span>
               )}
             </th>
           ))}
-          
+
           {/* Kolom Sistem */}
-          <th onClick={() => onSort("created_by")} style={{ cursor: "pointer", userSelect: "none" }}>
+          <th onClick={() => onSort("created_by")} className="sortable">
             Created By
-            {sortColumn === "created_by" ? (sortDirection === "asc" ? " ▲" : " ▼") : <span style={{ opacity: 0.2 }}> ↕</span>}
+            {sortColumn === "created_by" ? (sortDirection === "asc" ? " ▲" : " ▼") : <span className="sort-hint"> ↕</span>}
           </th>
-          <th onClick={() => onSort("updated_by")} style={{ cursor: "pointer", userSelect: "none" }}>
+          <th onClick={() => onSort("updated_by")} className="sortable">
             Updated By
-            {sortColumn === "updated_by" ? (sortDirection === "asc" ? " ▲" : " ▼") : <span style={{ opacity: 0.2 }}> ↕</span>}
+            {sortColumn === "updated_by" ? (sortDirection === "asc" ? " ▲" : " ▼") : <span className="sort-hint"> ↕</span>}
           </th>
 
           {canEdit && <th className="sticky-actions">Actions</th>}
@@ -76,7 +76,7 @@ export default function DynamicTable({ fields, records, canEdit, onEdit, onDelet
                 <button onClick={() => onDelete(record)} className="danger">
                   Delete
                 </button>
-                <button onClick={() => onHistory(record)} style={{ background: "#6b7280", borderColor: "#4b5563" }}>
+                <button className="muted" onClick={() => onHistory(record)}>
                   Log
                 </button>
               </td>

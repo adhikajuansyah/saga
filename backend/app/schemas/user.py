@@ -5,7 +5,9 @@ from app.models.user import UserRole
 
 class UserBase(BaseModel):
     username: str
-    role: UserRole = UserRole.viewer
+    role: UserRole = UserRole.member
+    company_id: int | None = None
+    division_id: int | None = None
 
 
 class UserCreate(UserBase):
@@ -13,18 +15,19 @@ class UserCreate(UserBase):
 
 
 class UserUpdate(BaseModel):
+    username: str | None = None
     role: UserRole | None = None
     password: str | None = None
 
+
+from app.schemas.organization import CompanyOut, DivisionOut
 
 class UserOut(UserBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    company: CompanyOut | None = None
+    division: DivisionOut | None = None
 
 
-class PermissionOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
 
-    id: int
-    business_case_id: int

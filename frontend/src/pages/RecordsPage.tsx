@@ -31,11 +31,16 @@ export default function RecordsPage() {
   
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const canEdit = user?.role === "admin" || user?.role === "editor";
+  const canEdit = ["superuser", "company_admin"].includes(user?.role as any) || ["superuser", "company_admin", "division_admin"].includes(user?.role as any);
 
   useEffect(() => {
     if (!slug) return;
-    getBusinessCase(slug).then(setBusinessCase);
+    getBusinessCase(slug)
+      .then(setBusinessCase)
+      .catch(err => {
+        console.error(err);
+        alert("Gagal memuat Business Case: " + (err.response?.data?.detail || err.message));
+      });
   }, [slug]);
 
   async function loadRecords() {
@@ -73,7 +78,8 @@ export default function RecordsPage() {
     setPage(1);
   };
 
-  if (!businessCase || !slug) return <div className="page">Loading...</div>;
+  if (loading && records.length === 0) return <div className="page">Loading records...</div>;
+  if (!businessCase || !slug) return <div className="page">Business Case tidak ditemukan atau gagal dimuat.</div>;
 
   const fields = businessCase.field_definitions;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -142,34 +148,34 @@ export default function RecordsPage() {
 
   const renderChanges = (oldData: any, newData: any, action: string) => {
     if (action === "CREATE") {
-      return <span style={{ color: "#166534", fontStyle: "italic" }}>Data baru ditambahkan.</span>;
+      return <span className="audit-note create">Data baru ditambahkan.</span>;
     }
     if (action === "DELETE") {
-      return <span style={{ color: "#991b1b", fontStyle: "italic" }}>Data dihapus (Soft Delete).</span>;
+      return <span className="audit-note delete">Data dihapus (Soft Delete).</span>;
     }
-    
+
     if (!oldData || !newData) return <span>-</span>;
-    
+
     const changes: React.ReactNode[] = [];
     const allKeys = Array.from(new Set([...Object.keys(oldData), ...Object.keys(newData)]));
-    
+
     allKeys.forEach(key => {
       const oldVal = oldData[key];
       const newVal = newData[key];
       if (oldVal !== newVal) {
         changes.push(
-          <div key={key} style={{ marginBottom: "6px", fontSize: "13px" }}>
-            <span style={{ fontWeight: "bold", background: "#f3f4f6", padding: "2px 6px", borderRadius: "4px", marginRight: "8px", border: "1px solid #e5e7eb" }}>{key}</span>
-            <span style={{ color: "#ef4444", textDecoration: "line-through" }}>{oldVal ? String(oldVal) : "(kosong)"}</span>
-            <span style={{ margin: "0 8px", color: "#6b7280" }}>➔</span>
-            <span style={{ color: "#10b981", fontWeight: "bold" }}>{newVal ? String(newVal) : "(kosong)"}</span>
+          <div key={key} className="audit-diff-row">
+            <span className="audit-diff-key">{key}</span>
+            <span className="audit-diff-old">{oldVal ? String(oldVal) : "(kosong)"}</span>
+            <span className="audit-diff-arrow">➔</span>
+            <span className="audit-diff-new">{newVal ? String(newVal) : "(kosong)"}</span>
           </div>
         );
       }
     });
-    
-    if (changes.length === 0) return <span style={{ color: "#6b7280", fontStyle: "italic" }}>Tidak ada nilai data yang berubah.</span>;
-    return <div style={{ display: "flex", flexDirection: "column" }}>{changes}</div>;
+
+    if (changes.length === 0) return <span className="audit-note">Tidak ada nilai data yang berubah.</span>;
+    return <div className="audit-diff">{changes}</div>;
   };
 
   return (
@@ -177,7 +183,7 @@ export default function RecordsPage() {
       <div className="page-header">
         <h1>{businessCase.name}</h1>
         <div className="header-actions">
-          <div style={{ position: "relative", display: "inline-block" }}>
+          <div className="search-box">
             <input
               type="text"
               placeholder="Search..."
@@ -187,11 +193,7 @@ export default function RecordsPage() {
                 setSearch(e.target.value);
               }}
             />
-            {loading && (
-              <span style={{ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", fontSize: "12px", color: "#888" }}>
-                ⏳
-              </span>
-            )}
+            {loading && <span className="search-spinner">⏳</span>}
           </div>
           
           {canEdit && (
@@ -261,47 +263,45 @@ export default function RecordsPage() {
         </>
         
       {showHistory && historyRecord && (
-        <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
-          <div style={{ background: "#fff", padding: 24, borderRadius: 8, maxWidth: 900, width: "100%", maxHeight: "80vh", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.2)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-              <h2 style={{ margin: 0 }}>Audit Trail (Record ID: {historyRecord.id})</h2>
-              <button onClick={() => setShowHistory(false)} style={{ background: "#e5e7eb", color: "#374151", border: "none" }}>Close</button>
+        <div className="modal-overlay" onClick={() => setShowHistory(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Audit Trail (Record ID: {historyRecord.id})</h2>
+              <button className="secondary" onClick={() => setShowHistory(false)}>Close</button>
             </div>
-            <table className="dynamic-table">
-              <thead>
-                <tr>
-                  <th colSpan={3} style={{ textAlign: "center", background: "#f9fafb", borderRight: "2px solid #e5e7eb" }}>LOG</th>
-                  <th style={{ textAlign: "center", background: "#f0fdf4" }}>CHANGES</th>
-                </tr>
-                <tr>
-                  <th style={{ width: 100 }}>Action</th>
-                  <th style={{ width: 120 }}>User</th>
-                  <th style={{ width: 180, borderRight: "2px solid #e5e7eb" }}>Timestamp</th>
-                  <th>Detail Perubahan</th>
-                </tr>
-              </thead>
-              <tbody>
-                {historyLogs.map((log, index) => (
-                  <tr key={index}>
-                    <td>
-                      <span style={{ 
-                        background: log.action === "CREATE" ? "#dcfce7" : log.action === "UPDATE" ? "#fef08a" : "#fee2e2", 
-                        color: log.action === "CREATE" ? "#166534" : log.action === "UPDATE" ? "#854d0e" : "#991b1b",
-                        padding: "4px 8px", borderRadius: 4, fontWeight: "bold", fontSize: 12
-                      }}>
-                        {log.action}
-                      </span>
-                    </td>
-                    <td>{log.changed_by}</td>
-                    <td style={{ borderRight: "2px solid #e5e7eb" }}>{new Date(log.changed_at.endsWith("Z") ? log.changed_at : log.changed_at + "Z").toLocaleString("id-ID", { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td>
-                    <td>{renderChanges(log.old_data, log.new_data, log.action)}</td>
+            <div className="table-responsive">
+              <table className="dynamic-table">
+                <thead>
+                  <tr>
+                    <th colSpan={3} className="audit-log-col">LOG</th>
+                    <th className="audit-changes-col">CHANGES</th>
                   </tr>
-                ))}
-                {historyLogs.length === 0 && (
-                  <tr><td colSpan={5} className="empty-row">No history records found.</td></tr>
-                )}
-              </tbody>
-            </table>
+                  <tr>
+                    <th>Action</th>
+                    <th>User</th>
+                    <th>Timestamp</th>
+                    <th>Detail Perubahan</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {historyLogs.map((log, index) => (
+                    <tr key={index}>
+                      <td>
+                        <span className={`audit-action audit-action-${log.action.toLowerCase()}`}>
+                          {log.action}
+                        </span>
+                      </td>
+                      <td>{log.changed_by}</td>
+                      <td>{new Date(log.changed_at.endsWith("Z") ? log.changed_at : log.changed_at + "Z").toLocaleString("id-ID", { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td>
+                      <td>{renderChanges(log.old_data, log.new_data, log.action)}</td>
+                    </tr>
+                  ))}
+                  {historyLogs.length === 0 && (
+                    <tr><td colSpan={4} className="empty-row">No history records found.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}

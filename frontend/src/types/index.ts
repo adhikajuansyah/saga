@@ -1,9 +1,26 @@
-export type UserRole = "admin" | "editor" | "viewer";
+export type UserRole = "superuser" | "company_admin" | "division_admin" | "member";
+
+export interface Company {
+  id: number;
+  name: string;
+  created_at: string;
+}
+
+export interface Division {
+  id: number;
+  company_id: number;
+  name: string;
+  created_at: string;
+}
 
 export interface User {
   id: number;
   username: string;
   role: UserRole;
+  company_id: number | null;
+  division_id: number | null;
+  company?: Company;
+  division?: Division;
 }
 
 export type FieldType = "text" | "number" | "date" | "dropdown" | "checkbox";
@@ -29,6 +46,7 @@ export interface FieldDefinition {
 
 export interface BusinessCase {
   id: number;
+  division_id: number;
   name: string;
   slug: string;
   description: string | null;

@@ -20,6 +20,7 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem("hela_token");
       if (window.location.pathname !== "/login") {
+        alert("Sesi login Anda telah kedaluwarsa. Silakan masuk kembali.");
         window.location.href = "/login";
       }
     }

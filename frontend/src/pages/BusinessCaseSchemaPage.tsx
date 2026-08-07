@@ -21,6 +21,10 @@ export default function BusinessCaseSchemaPage() {
     setLoading(true);
     getBusinessCase(slug)
       .then(setBusinessCase)
+      .catch((err) => {
+        console.error(err);
+        alert("Gagal memuat: " + (err.response?.data?.detail || err.message));
+      })
       .finally(() => setLoading(false));
   }
 
@@ -29,7 +33,8 @@ export default function BusinessCaseSchemaPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
-  if (loading || !businessCase || !slug) return <div className="page">Loading...</div>;
+  if (loading) return <div className="page">Loading...</div>;
+  if (!businessCase || !slug) return <div className="page">Business Case tidak ditemukan atau gagal dimuat.</div>;
 
   const fields = businessCase.field_definitions;
   const nextOrder = fields.length > 0 ? Math.max(...fields.map((f) => f.display_order)) + 1 : 1;
