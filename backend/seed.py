@@ -135,6 +135,16 @@ def seed():
             db.commit()
             db.refresh(test_division)
             
+        if not get_user_by_username(db, "admin_alpha"):
+            create_user(
+                db,
+                username="admin_alpha",
+                password=settings.seed_admin_password,
+                role=UserRole.company_admin,
+                company_id=test_company.id,
+                division_id=test_division.id,
+            )
+            
         if not get_user_by_username(db, "divisi_a1"):
             create_user(
                 db,
