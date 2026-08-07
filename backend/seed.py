@@ -120,6 +120,41 @@ def seed():
             )
             print(f"Created admin user '{settings.seed_admin_username}'")
 
+        # Create test accounts for RBAC testing if they don't exist
+        test_company = db.query(Company).filter(Company.name == "PT Alpha").first()
+        if not test_company:
+            test_company = Company(name="PT Alpha")
+            db.add(test_company)
+            db.commit()
+            db.refresh(test_company)
+            
+        test_division = db.query(Division).filter(Division.name == "Divisi IT Alpha").first()
+        if not test_division:
+            test_division = Division(name="Divisi IT Alpha", company_id=test_company.id)
+            db.add(test_division)
+            db.commit()
+            db.refresh(test_division)
+            
+        if not get_user_by_username(db, "divisi_a1"):
+            create_user(
+                db,
+                username="divisi_a1",
+                password=settings.seed_admin_password,
+                role=UserRole.division_admin,
+                company_id=test_company.id,
+                division_id=test_division.id,
+            )
+            
+        if not get_user_by_username(db, "member_a1"):
+            create_user(
+                db,
+                username="member_a1",
+                password=settings.seed_admin_password,
+                role=UserRole.member,
+                company_id=test_company.id,
+                division_id=test_division.id,
+            )
+
         business_case = db.query(BusinessCase).filter(BusinessCase.slug == "referral-staff").first()
         if not business_case:
             business_case = BusinessCase(
