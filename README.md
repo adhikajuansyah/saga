@@ -16,7 +16,7 @@ diekspor untuk kebutuhan pipeline berikutnya.
 Jalankan perintah berikut dari terminal Ubuntu WSL:
 
 ```bash
-cd "/mnt/c/Users/<windows-username>/Documents/Work/GTech - Data Moderization/crud-app"
+cd "/mnt/c/Users/<windows-username>/Documents/Work/GTech - Data Moderization/saga"
 cp .env.example .env
 docker compose up -d --build
 docker compose ps
@@ -143,7 +143,7 @@ frontend hanya membantu tampilan dan bukan pengganti validasi backend.
 ## Struktur repository
 
 ```text
-crud-app/
+saga/
   backend/
     app/
       core/       authentication, security, dan dependency FastAPI
