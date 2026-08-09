@@ -7,4 +7,13 @@ from app.models.field_definition import FieldDefinition
 from app.models.record import Record
 from app.models.history import RecordHistory
 
-__all__ = ["User", "Company", "Division", "BusinessCase", "FieldDefinition", "Record", "RecordHistory"]
+__all__ = [
+    "User",
+    "Company",
+    "Division",
+    "SystemLog",
+    "BusinessCase",
+    "FieldDefinition",
+    "Record",
+    "RecordHistory",
+]

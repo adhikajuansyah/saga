@@ -14,24 +14,24 @@ from app.schemas.business_case import (
 )
 from app.models.division import Division
 
-router = APIRouter(prefix="/business-cases", tags=["business-cases"])
+router = APIRouter(prefix="/mapping-workspaces", tags=["mapping-workspaces"])
 
 
 def _check_bc_permission(db: Session, user: User, business_case_id: int):
-    """Raise 403 if a user lacks permission for this business case."""
+    """Raise 403 if a user lacks permission for this mapping workspace."""
     if user.role == UserRole.superuser:
         return
     bc = crud.get_business_case(db, business_case_id)
     if not bc:
-        raise HTTPException(status_code=404, detail="Business case not found")
+        raise HTTPException(status_code=404, detail="Mapping workspace not found")
         
     if user.role == UserRole.company_admin:
         if bc.division.company_id != user.company_id:
-            raise HTTPException(status_code=403, detail="Access to this business case is not permitted")
+            raise HTTPException(status_code=403, detail="Access to this mapping workspace is not permitted")
         return
         
     if bc.division_id != user.division_id:
-        raise HTTPException(status_code=403, detail="Access to this business case is not permitted")
+        raise HTTPException(status_code=403, detail="Access to this mapping workspace is not permitted")
 
 
 @router.get("", response_model=list[BusinessCaseOut])
@@ -51,22 +51,22 @@ def create_business_case(
     if current_user.role == UserRole.company_admin:
         div = db.query(Division).filter(Division.id == payload.division_id).first()
         if not div or div.company_id != current_user.company_id:
-            raise HTTPException(status_code=403, detail="Not permitted to create business case for this division")
+            raise HTTPException(status_code=403, detail="Not permitted to create a mapping workspace for this division")
     elif current_user.role == UserRole.division_admin:
         if payload.division_id != current_user.division_id:
-            raise HTTPException(status_code=403, detail="Not permitted to create business case for this division")
+            raise HTTPException(status_code=403, detail="Not permitted to create a mapping workspace for this division")
     try:
         return crud.create_business_case(db, payload)
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=400, detail="A business case with this slug already exists")
+        raise HTTPException(status_code=400, detail="A mapping workspace with this slug already exists")
 
 
 @router.get("/{slug}", response_model=BusinessCaseDetail)
 def get_business_case(slug: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     business_case = crud.get_business_case_by_slug(db, slug)
     if not business_case:
-        raise HTTPException(status_code=404, detail="Business case not found")
+        raise HTTPException(status_code=404, detail="Mapping workspace not found")
     _check_bc_permission(db, current_user, business_case.id)
     return business_case
 
@@ -80,7 +80,7 @@ def update_business_case(
 ):
     business_case = crud.get_business_case_by_slug(db, slug)
     if not business_case:
-        raise HTTPException(status_code=404, detail="Business case not found")
+        raise HTTPException(status_code=404, detail="Mapping workspace not found")
     return crud.update_business_case(db, business_case, payload)
 
 
@@ -88,5 +88,5 @@ def update_business_case(
 def delete_business_case(slug: str, db: Session = Depends(get_db), _=Depends(require_division_admin)):
     business_case = crud.get_business_case_by_slug(db, slug)
     if not business_case:
-        raise HTTPException(status_code=404, detail="Business case not found")
+        raise HTTPException(status_code=404, detail="Mapping workspace not found")
     crud.delete_business_case(db, business_case)

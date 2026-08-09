@@ -95,9 +95,9 @@ REFERRAL_STAFF_FIELDS = [
 def seed():
     db = SessionLocal()
     try:
-        company = db.query(Company).filter(Company.name == "Hela HQ").first()
+        company = db.query(Company).filter(Company.name == "Saga HQ").first()
         if not company:
-            company = Company(name="Hela HQ")
+            company = Company(name="Saga HQ")
             db.add(company)
             db.commit()
             db.refresh(company)

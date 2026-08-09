@@ -16,7 +16,7 @@ from app.models.history import RecordHistory
 from app.schemas.record import RecordCreate, RecordOut, RecordPage, RecordUpdate, RecordHistoryOut
 from app.schemas.validators import validate_record_data
 
-router = APIRouter(prefix="/business-cases/{slug}/records", tags=["records"])
+router = APIRouter(prefix="/mapping-workspaces/{slug}/records", tags=["mapping-workspace-records"])
 
 
 def _validation_error_detail(exc: ValidationError) -> list[dict]:
@@ -29,14 +29,14 @@ def _validation_error_detail(exc: ValidationError) -> list[dict]:
 def _get_business_case_and_fields(db: Session, slug: str, current_user: User | None = None):
     business_case = bc_crud.get_business_case_by_slug(db, slug)
     if not business_case:
-        raise HTTPException(status_code=404, detail="Business case not found")
+        raise HTTPException(status_code=404, detail="Mapping workspace not found")
     if current_user and current_user.role != UserRole.superuser:
         if current_user.role == UserRole.company_admin:
             if business_case.division.company_id != current_user.company_id:
-                raise HTTPException(status_code=403, detail="Access to this business case is not permitted")
+                raise HTTPException(status_code=403, detail="Access to this mapping workspace is not permitted")
         else:
             if business_case.division_id != current_user.division_id:
-                raise HTTPException(status_code=403, detail="Access to this business case is not permitted")
+                raise HTTPException(status_code=403, detail="Access to this mapping workspace is not permitted")
     fields = field_crud.get_field_definitions(db, business_case.id)
     return business_case, fields
 

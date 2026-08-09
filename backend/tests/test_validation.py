@@ -53,17 +53,17 @@ def test_required_field_missing(db_session, referral_staff_bc):
         validate_record_data(fields, payload)
 
 
-def test_referral_code_unique_via_api(client, editor_token, referral_staff_bc):
+def test_referral_code_unique_via_api(client, member_token, referral_staff_bc):
     response = client.post(
-        "/business-cases/referral-staff/records",
+        "/mapping-workspaces/referral-staff/records",
         json={"data": VALID_PAYLOAD},
-        headers=auth_header(editor_token),
+        headers=auth_header(member_token),
     )
     assert response.status_code == 201
 
     response = client.post(
-        "/business-cases/referral-staff/records",
+        "/mapping-workspaces/referral-staff/records",
         json={"data": dict(VALID_PAYLOAD, staff_name="Other Person")},
-        headers=auth_header(editor_token),
+        headers=auth_header(member_token),
     )
     assert response.status_code == 400

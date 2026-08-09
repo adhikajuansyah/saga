@@ -14,14 +14,14 @@ from app.models.record import Record
 from app.core.deps import get_current_user
 from app.database import get_db
 
-router = APIRouter(prefix="/business-cases/{slug}/export", tags=["export"])
+router = APIRouter(prefix="/mapping-workspaces/{slug}/export", tags=["mapping-workspace-export"])
 
 
 @router.get("")
 def export_records(slug: str, format: str = Query("csv"), db: Session = Depends(get_db), _=Depends(get_current_user)):
     business_case = bc_crud.get_business_case_by_slug(db, slug)
     if not business_case:
-        raise HTTPException(status_code=404, detail="Business case not found")
+        raise HTTPException(status_code=404, detail="Mapping workspace not found")
 
     fields = field_crud.get_field_definitions(db, business_case.id)
     records = (

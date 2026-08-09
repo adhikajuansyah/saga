@@ -1,48 +1,58 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { listCompanies, createCompany, updateCompany, deleteCompany } from "../api/organizations";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { createCompany, deleteCompany, listCompanies, updateCompany } from "../api/organizations";
 import { getSystemLogs, type SystemLog } from "../api/logs";
 import { extractErrorMessage } from "../api/errors";
 import type { Company } from "../types";
-
+import AdminPageHeader, { AdminIcon } from "../components/AdminPageHeader";
 import SystemLogViewer from "../components/SystemLogViewer";
 
 export default function CompaniesPage() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [search, setSearch] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
-
   const [editingCompany, setEditingCompany] = useState<{ id: number; name: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
-
   const [viewingLogsFor, setViewingLogsFor] = useState<Company | null>(null);
   const [logs, setLogs] = useState<SystemLog[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
 
-  function load() {
+  const load = useCallback(async () => {
     setLoading(true);
-    listCompanies()
-      .then(setCompanies)
-      .finally(() => setLoading(false));
-  }
-
-  useEffect(() => {
-    load();
+    setActionError(null);
+    try {
+      setCompanies(await listCompanies());
+    } catch (loadError) {
+      setActionError(extractErrorMessage(loadError, "Failed to load companies"));
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const filteredCompanies = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+    return keyword ? companies.filter((company) => company.name.toLowerCase().includes(keyword)) : companies;
+  }, [companies, search]);
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
     setError(null);
+    setSaving(true);
     try {
-      await createCompany({ name });
+      await createCompany({ name: name.trim() });
       setName("");
       setShowForm(false);
-      load();
-    } catch (err) {
-      setError(extractErrorMessage(err, "Failed to create company"));
+      await load();
+    } catch (createError) {
+      setError(extractErrorMessage(createError, "Failed to create company"));
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -54,140 +64,91 @@ export default function CompaniesPage() {
     try {
       await updateCompany(editingCompany.id, { name: editingCompany.name.trim() });
       setEditingCompany(null);
-      load();
-    } catch (err) {
-      setEditError(extractErrorMessage(err, "Failed to update company"));
+      await load();
+    } catch (updateError) {
+      setEditError(extractErrorMessage(updateError, "Failed to update company"));
     } finally {
       setSaving(false);
     }
   }
 
-
   async function handleDelete(id: number, companyName: string) {
-    if (!confirm(`Delete company "${companyName}"? This will also delete its divisions, business cases, and users.`)) return;
+    if (!window.confirm(`Delete company “${companyName}”? This also deletes its divisions, mapping workspaces, and users.`)) return;
     setActionError(null);
     try {
       await deleteCompany(id);
-      load();
-    } catch (err) {
-      setActionError(extractErrorMessage(err, "Failed to delete company"));
+      await load();
+    } catch (deleteError) {
+      setActionError(extractErrorMessage(deleteError, "Failed to delete company"));
     }
   }
 
-  async function handleViewLogs(companyItem: Company) {
-    setViewingLogsFor(companyItem);
+  async function handleViewLogs(company: Company) {
+    setViewingLogsFor(company);
     setLoadingLogs(true);
     setLogs([]);
     try {
-      const fetchedLogs = await getSystemLogs("company", companyItem.id);
-      setLogs(fetchedLogs);
-    } catch (err) {
-      console.error(err);
+      setLogs(await getSystemLogs("company", company.id));
     } finally {
       setLoadingLogs(false);
     }
   }
 
-  if (loading) return <div className="page">Loading...</div>;
+  if (loading) return <div className="page records-loading"><span className="loading-ring" />Loading companies...</div>;
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <h1>Companies Management</h1>
-        <button onClick={() => setShowForm((v) => !v)}>
-          {showForm ? "Cancel" : "New Company"}
-        </button>
-      </div>
+    <div className="page admin-page">
+      <AdminPageHeader icon="companies" eyebrow="Organization structure" title="Companies" description="Manage the top-level organizations that own divisions, users, and mapping workspaces." count={companies.length} countLabel="Companies" actionLabel="New company" actionActive={showForm} onAction={() => { setShowForm((visible) => !visible); setError(null); }} />
 
       {showForm && (
-        <form className="inline-form" onSubmit={handleCreate}>
-          <div className="form-row">
-            <label>Company Name</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} required />
-          </div>
-          {error && <div className="form-error">{error}</div>}
-          <div className="form-actions">
-            <button type="submit">Create</button>
-          </div>
-        </form>
+        <section className="admin-form-panel">
+          <div className="admin-form-heading"><div><span>New organization</span><h2>Create company</h2></div><p>Add a company before assigning divisions and users.</p></div>
+          <form className="admin-create-form compact" onSubmit={handleCreate}>
+            <div className="form-row"><label htmlFor="company-name">Company name</label><input id="company-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Example: Saga HQ" required /></div>
+            {error && <div className="form-error">{error}</div>}
+            <div className="form-actions"><button type="submit" disabled={saving}>{saving ? "Creating..." : "Create company"}</button><button type="button" className="secondary" onClick={() => setShowForm(false)} disabled={saving}>Cancel</button></div>
+          </form>
+        </section>
       )}
 
-      {actionError && <div className="form-error">{actionError}</div>}
+      {actionError && <div className="records-inline-error" role="alert"><span>{actionError}</span><button type="button" onClick={load}>Try again</button></div>}
 
-      <div className="table-responsive">
-        <table className="dynamic-table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Created At (DD-MM-YYYY)</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {companies.map((c) => (
-              <tr key={c.id}>
-                <td>{c.name}</td>
-                <td>{new Date(c.created_at.endsWith("Z") ? c.created_at : c.created_at + "Z").toLocaleString("id-ID", { timeZone: "Asia/Jakarta", timeZoneName: "short" })}</td>
-                <td>
-                  <div className="actions-cell">
-                    <button onClick={() => { setEditingCompany({ id: c.id, name: c.name }); setActionError(null); }}>
-                      Edit
-                    </button>
-                    <button className="danger" onClick={() => handleDelete(c.id, c.name)}>
-                      Delete
-                    </button>
-                    <button className="secondary" onClick={() => handleViewLogs(c)}>
-                      Log
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {companies.length === 0 && (
-              <tr>
-                <td colSpan={3} className="empty-row">No companies found</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <section className="admin-table-card">
+        <header className="admin-table-toolbar">
+          <div><p>Organization directory</p><h2>Company list</h2></div>
+          <label className="admin-search"><AdminIcon name="search" /><input type="search" aria-label="Search companies" placeholder="Search companies..." value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+        </header>
+        <div className="table-responsive admin-table-scroll">
+          <table className="admin-table">
+            <thead><tr><th>Company</th><th>Created</th><th>Actions</th></tr></thead>
+            <tbody>
+              {filteredCompanies.map((company) => (
+                <tr key={company.id}>
+                  <td><div className="admin-entity"><span>{company.name.charAt(0).toUpperCase()}</span><div><strong>{company.name}</strong><small>Company #{company.id}</small></div></div></td>
+                  <td>{new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(company.created_at))}</td>
+                  <td><div className="admin-row-actions">
+                    <button type="button" onClick={() => { setEditingCompany({ id: company.id, name: company.name }); setEditError(null); }} title="Edit company"><AdminIcon name="edit" /></button>
+                    <button type="button" onClick={() => handleViewLogs(company)} title="View audit trail"><AdminIcon name="history" /></button>
+                    <button type="button" className="danger" onClick={() => handleDelete(company.id, company.name)} title="Delete company"><AdminIcon name="delete" /></button>
+                  </div></td>
+                </tr>
+              ))}
+              {filteredCompanies.length === 0 && <tr><td colSpan={3} className="admin-empty"><strong>{search ? "No matching companies" : "No companies yet"}</strong><span>{search ? "Try another search keyword." : "Create the first company to build the organization structure."}</span></td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {editingCompany && (
         <div className="modal-overlay" onClick={() => !saving && setEditingCompany(null)}>
-          <div className="modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>Edit Company</h2>
-              <button className="secondary" onClick={() => setEditingCompany(null)} disabled={saving}>Close</button>
-            </div>
-            <form onSubmit={handleUpdate}>
-              <div className="form-row">
-                <label>Company Name</label>
-                <input
-                  value={editingCompany.name}
-                  onChange={(e) => setEditingCompany({ ...editingCompany, name: e.target.value })}
-                  required
-                />
-              </div>
-              {editError && <div className="form-error">{editError}</div>}
-              <div className="form-actions">
-                <button type="submit" disabled={saving}>{saving ? "Saving..." : "Save"}</button>
-                <button type="button" className="secondary" onClick={() => setEditingCompany(null)} disabled={saving}>
-                  Cancel
-                </button>
-              </div>
-            </form>
+          <div className="modal admin-edit-modal" role="dialog" aria-modal="true" aria-labelledby="edit-company-title" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-header"><div><span className="modal-kicker">Company #{editingCompany.id}</span><h2 id="edit-company-title">Edit company</h2></div><button className="secondary" type="button" onClick={() => setEditingCompany(null)} disabled={saving}>Close</button></div>
+            <form onSubmit={handleUpdate}><div className="form-row"><label htmlFor="edit-company-name">Company name</label><input id="edit-company-name" value={editingCompany.name} onChange={(event) => setEditingCompany({ ...editingCompany, name: event.target.value })} required /></div>{editError && <div className="form-error">{editError}</div>}<div className="form-actions"><button type="submit" disabled={saving}>{saving ? "Saving..." : "Save changes"}</button><button type="button" className="secondary" onClick={() => setEditingCompany(null)} disabled={saving}>Cancel</button></div></form>
           </div>
         </div>
       )}
 
-      {viewingLogsFor && (
-        <SystemLogViewer 
-          entityName={viewingLogsFor.name} 
-          logs={logs} 
-          loading={loadingLogs} 
-          onClose={() => setViewingLogsFor(null)} 
-        />
-      )}
+      {viewingLogsFor && <SystemLogViewer entityName={viewingLogsFor.name} logs={logs} loading={loadingLogs} onClose={() => setViewingLogsFor(null)} />}
     </div>
   );
 }

@@ -9,7 +9,7 @@ export async function listRecords(
   sortBy?: string,
   sortDir: string = "desc"
 ): Promise<RecordPage> {
-  const response = await apiClient.get(`/business-cases/${slug}/records`, {
+  const response = await apiClient.get(`/mapping-workspaces/${slug}/records`, {
     params: { page, page_size: pageSize, search: search || undefined, sort_by: sortBy || undefined, sort_dir: sortDir },
   });
   return response.data as RecordPage;
@@ -19,7 +19,7 @@ export async function createRecord(
   slug: string,
   data: Record<string, unknown>
 ): Promise<RecordItem> {
-  const response = await apiClient.post(`/business-cases/${slug}/records`, { data });
+  const response = await apiClient.post(`/mapping-workspaces/${slug}/records`, { data });
   return response.data as RecordItem;
 }
 
@@ -28,17 +28,17 @@ export async function updateRecord(
   recordId: number,
   data: Record<string, unknown>
 ): Promise<RecordItem> {
-  const response = await apiClient.put(`/business-cases/${slug}/records/${recordId}`, { data });
+  const response = await apiClient.put(`/mapping-workspaces/${slug}/records/${recordId}`, { data });
   return response.data as RecordItem;
 }
 
 export async function deleteRecord(slug: string, recordId: number): Promise<RecordItem> {
-  const response = await apiClient.delete(`/business-cases/${slug}/records/${recordId}`);
+  const response = await apiClient.delete(`/mapping-workspaces/${slug}/records/${recordId}`);
   return response.data as RecordItem;
 }
 
 export async function exportRecords(slug: string, format: string = "csv"): Promise<Blob> {
-  const response = await apiClient.get(`/business-cases/${slug}/export`, {
+  const response = await apiClient.get(`/mapping-workspaces/${slug}/export`, {
     params: { format },
     responseType: "blob",
   });
@@ -49,7 +49,7 @@ export async function importRecords(slug: string, file: File): Promise<{ message
   const formData = new FormData();
   formData.append("file", file);
   
-  const response = await apiClient.post(`/business-cases/${slug}/records/import`, formData, {
+  const response = await apiClient.post(`/mapping-workspaces/${slug}/records/import`, formData, {
     headers: {
       "Content-Type": "multipart/form-data",
     },
@@ -58,6 +58,6 @@ export async function importRecords(slug: string, file: File): Promise<{ message
 }
 
 export async function getRecordHistory(slug: string, recordId: number) {
-  const response = await apiClient.get(`/business-cases/${slug}/records/${recordId}/history`);
+  const response = await apiClient.get(`/mapping-workspaces/${slug}/records/${recordId}/history`);
   return response.data;
 }
