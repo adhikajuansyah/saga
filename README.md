@@ -1,281 +1,216 @@
-# hela
+# Saga
 
-A generic CRUD data management platform that replaces manual Excel-upload
-workflows for "business case" (BU) datasets. Admins define a BU's schema
-(fields, types, validation rules), and business users manage records through
-a dynamically generated web UI backed by MySQL. The data team can query MySQL
-directly or use the per-BU CSV export endpoint to feed downstream pipelines
-(e.g. Cloudera/Impala).
+Saga adalah aplikasi pengelolaan data CRUD generik. Administrator membuat
+Mapping Workspace beserta definisi field-nya, lalu pengguna mengelola record melalui
+form dan tabel yang dibuat secara dinamis. Data disimpan di MySQL dan dapat
+diekspor untuk kebutuhan pipeline berikutnya.
 
-## Stack
+## Teknologi
 
-- **Backend**: FastAPI, SQLAlchemy, MySQL (pymysql), Alembic, JWT auth
-- **Frontend**: React + TypeScript (Vite), served via Nginx
-- **Database**: MySQL 8, with an Adminer UI for inspection
+- Backend: FastAPI, SQLAlchemy, Alembic, MySQL, dan JWT authentication.
+- Frontend: React, TypeScript, dan Vite; production build disajikan oleh Nginx.
+- Runtime lokal: Docker Compose di Ubuntu WSL.
 
-## Local setup — Windows, WSL, and Docker
+## Menjalankan Saga di WSL
 
-This is the recommended setup for running Hela locally on Windows. Commands are labelled by the terminal they must be run in:
-
-- **PowerShell**: Windows terminal.
-- **Bash**: Ubuntu terminal inside WSL.
-
-### 1. Install WSL and Ubuntu
-
-Open **PowerShell as Administrator**, then run:
-
-```powershell
-wsl --install
-```
-
-This installs WSL 2 and Ubuntu by default. Restart Windows if prompted.
-
-If WSL is already installed but Ubuntu is not yet available, run:
-
-```powershell
-wsl --install -d Ubuntu
-```
-
-Open **Ubuntu** from the Start Menu, or run the following in PowerShell:
-
-```powershell
-wsl -d Ubuntu
-```
-
-On the first launch, create a Linux username and password. Password characters are not displayed while typing; this is expected.
-
-Verify the installation in PowerShell:
-
-```powershell
-wsl -l -v
-```
-
-Expected result: `Ubuntu` is listed and uses version `2`.
-
-### 2. Install Docker Engine in Ubuntu
-
-Run the following commands in the **Ubuntu/Bash** terminal.
+Jalankan perintah berikut dari terminal Ubuntu WSL:
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl gnupg lsb-release
-
-sudo install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
-  | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
-sudo chmod a+r /etc/apt/keyrings/docker.gpg
-
-echo \
-  "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu \
-  $(lsb_release -cs) stable" \
-  | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-
-sudo apt-get update
-sudo apt-get install -y \
-  docker-ce \
-  docker-ce-cli \
-  containerd.io \
-  docker-buildx-plugin \
-  docker-compose-plugin
+cd "/mnt/c/Users/<windows-username>/Documents/Work/GTech - Data Moderization/crud-app"
+cp .env.example .env
+docker compose up -d --build
+docker compose ps
 ```
 
-> Do not use `mkdir -m 0755 -d /etc/apt/keyrings`; the `-d` option belongs to `install`, not `mkdir`.
+Buka layanan berikut dari browser Windows:
 
-Enable Docker commands without `sudo`:
+| Layanan | Alamat |
+|---|---|
+| Saga | http://localhost:8080 |
+| API documentation | http://localhost:8000/docs |
+| Health check | http://localhost:8000/health |
+
+### Login awal
+
+| Field | Nilai default |
+|---|---|
+| Username | `admin@saga.com` |
+| Password | `admin123` |
+
+Ganti password admin dan `JWT_SECRET_KEY` sebelum aplikasi digunakan di luar
+lingkungan development lokal.
+
+### Perintah Docker sehari-hari
+
+Jalankan dari root repository:
+
+| Tujuan | Perintah |
+|---|---|
+| Melihat status | `docker compose ps` |
+| Menyalakan container | `docker compose start` |
+| Menghentikan tanpa menghapus | `docker compose stop` |
+| Build dan menjalankan | `docker compose up -d --build` |
+| Melihat log backend | `docker compose logs -f backend` |
+| Menghapus container, mempertahankan database | `docker compose down` |
+
+Jangan menjalankan `docker compose down -v` jika data MySQL masih diperlukan,
+karena opsi `-v` menghapus volume database.
+
+## Catatan deployment
+
+Sebelum deployment, pastikan file `.env` sudah tersedia dan nilainya sesuai
+dengan environment tujuan. Gunakan `.env.example` sebagai referensi dan jangan
+commit file `.env` yang berisi password atau secret.
+
+Untuk build dan menjalankan seluruh service:
 
 ```bash
-sudo groupadd docker
-sudo usermod -aG docker $USER
-exit
+docker compose up -d --build
 ```
 
-Then restart the WSL session from **PowerShell** (this does not restart Windows):
-
-```powershell
-wsl --shutdown
-wsl -d Ubuntu
-```
-
-Back in Ubuntu, verify that the `docker` group is present and test Docker:
+Jika perubahan hanya ada pada frontend, build lalu recreate frontend tanpa
+me-restart backend dan database:
 
 ```bash
-groups
-docker --version
-docker compose version
-docker run hello-world
+docker compose build frontend
+docker compose up -d --no-deps --force-recreate frontend
 ```
 
-If `groups` contains `docker` and `hello-world` succeeds, Docker is ready.
-
-### 3. Get the Hela source code
-
-From Ubuntu, Windows files are available under `/mnt/c`. If the repository was already cloned in Windows, go to its folder, for example:
+Periksa status container dan proses startup backend:
 
 ```bash
-cd /mnt/c/Users/<windows-username>/Documents/Work/hela
+docker compose ps
+docker compose logs --tail=100 backend
 ```
 
-Or clone the repository directly from Ubuntu:
+Backend yang berhasil dijalankan akan menyelesaikan migration dan seed sebelum
+menjalankan Uvicorn. Log akhirnya kurang lebih seperti berikut:
 
-```bash
-git clone <repository-url> hela
-cd hela
+```text
+Running database migrations...
+Seeding initial data...
+Seed complete
+Starting server...
+Application startup complete.
 ```
 
-### 4. Configure and start Hela
+Migration dan seed dijalankan otomatis oleh `backend/entrypoint.sh`. Seed aman
+dijalankan ulang dan tidak membuat data awal yang sama secara berulang. Untuk
+deployment selain development lokal, ganti default password admin,
+`JWT_SECRET_KEY`, serta seluruh kredensial database.
 
-From the repository root:
+## Catatan perubahan nama database
+
+Default database, user MySQL, dan password development berubah dari nama aplikasi
+lama menjadi `saga`. Volume MySQL yang dibuat sebelum perubahan nama tidak akan
+otomatis membuat database dan user baru.
+
+Jika database lokal belum berisi data penting, lakukan reset satu kali:
 
 ```bash
+docker compose down -v
 cp .env.example .env
 docker compose up -d --build
 ```
 
-This will:
+Jika database lama berisi data penting, buat backup terlebih dahulu dan jangan
+hapus volume.
 
-1. Start MySQL.
-2. Run Alembic migrations and seed initial data (admin user and the `Referral Staff` business case).
-3. Build and serve the React frontend through Nginx.
+## Data awal
 
-Check that all containers are running:
+Saat backend dijalankan, migration dan `seed.py` berjalan otomatis. Seed membuat:
 
-```bash
-docker compose ps
-```
+- Company `Saga HQ` dan division `Data & Analytics`.
+- Superuser `admin@saga.com`.
+- Akun contoh untuk pengujian role.
+- Mapping Workspace `Referral Staff` dan delapan definisi field-nya.
 
-Once running, open the following in a Windows browser:
+Seed tidak membuat record Referral Staff. Isi tabel record tetap kosong sampai
+pengguna membuat atau mengimpor data.
 
-| Service | URL |
+## Role dan akses
+
+| Role | Akses utama |
 |---|---|
-| Hela frontend | http://localhost:8080 |
-| Backend API docs | http://localhost:8000/docs |
-| Adminer (DB UI) | http://localhost:8081 |
+| `superuser` | Mengelola seluruh company, division, user, Mapping Workspace, dan record. |
+| `company_admin` | Mengelola division dan user dalam company-nya. |
+| `division_admin` | Mengelola user dan Mapping Workspace dalam division-nya. |
+| `member` | Melihat dan mengelola record dalam division-nya. |
 
-For Adminer, use `db` as the server and the database user/password from `.env`.
+Backend tetap menjadi sumber utama pemeriksaan permission. Pembatasan menu di
+frontend hanya membantu tampilan dan bukan pengganti validasi backend.
 
-### Default login
+## Struktur repository
 
-| Field | Default value |
-|---|---|
-| Username | `admin` (`SEED_ADMIN_USERNAME`) |
-| Password | `admin123` (`SEED_ADMIN_PASSWORD`) |
-
-**Change the admin password and `JWT_SECRET_KEY` before deploying anywhere beyond local development.**
-
-### Daily commands
-
-#### Exit and re-enter Ubuntu
-
-Exit Ubuntu:
-
-```bash
-exit
+```text
+crud-app/
+  backend/
+    app/
+      core/       authentication, security, dan dependency FastAPI
+      crud/       operasi database
+      models/     model tabel SQLAlchemy
+      routers/    endpoint HTTP/API
+      schemas/    request, response, dan validasi Pydantic
+    alembic/      migration database
+    tests/        automated test backend
+    seed.py       data awal development
+  frontend/
+    src/
+      api/        komunikasi dengan backend
+      components/ komponen UI yang dapat digunakan ulang
+      context/    state global authentication
+      pages/      satu file untuk setiap halaman utama
+      types/      tipe data TypeScript
+      App.tsx     route URL dan pembatasan halaman berdasarkan role
+  docker-compose.yml
 ```
 
-Open Ubuntu again from **PowerShell**:
+Untuk ukuran Saga sekarang, struktur ini sengaja dibuat sederhana. Halaman baru
+diletakkan di `frontend/src/pages`, komponen yang digunakan ulang diletakkan di
+`frontend/src/components`, dan fungsi pemanggilan backend diletakkan di
+`frontend/src/api`.
 
-```powershell
-wsl -d Ubuntu
-```
-
-#### Manage Hela containers
-
-Run these from the Hela repository root:
-
-| Action | Command |
-|---|---|
-| Check status | `docker compose ps` |
-| Start | `docker compose up -d` |
-| Rebuild and start | `docker compose up -d --build` |
-| Stop and remove project containers | `docker compose down` |
-| Restart containers | `docker compose restart` |
-| Follow logs | `docker compose logs -f` |
-
-#### Pull the latest code
-
-First check that there are no uncommitted local changes:
-
-```bash
-git status
-git branch --show-current
-```
-
-Then pull the active branch. For example, if the branch is `main`:
-
-```bash
-git pull --ff-only origin main
-docker compose up -d --build
-docker compose ps
-```
-
-Replace `main` with the active branch name. If `git status` shows local changes, commit or stash them before pulling to avoid conflicts.
-
-### Troubleshooting
-
-See container logs when the frontend or API cannot be opened:
-
-```bash
-docker compose logs -f
-```
-
-Press `Ctrl + C` to stop following logs; the containers continue running.
-
-## Seeded data
-
-The "Referral Staff" business case is created automatically with the
-following fields:
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| phone_number | text | no | |
-| store_code | text | yes | |
-| concept_code | text | yes | |
-| mapping_group | dropdown | yes | FASHION / TRAVEL SAMSONITE / MAA |
-| staff_name | text | yes | |
-| referral_code | text | yes | unique, max 7 chars, uppercase alphanumeric |
-| start_date | date | no | |
-| end_date | date | no | |
-
-## Core concepts
-
-- **Business Cases**: each represents a dataset/use case (e.g. "Referral Staff").
-- **Field Definitions**: admin-defined schema per business case — field name,
-  label, type (text/number/date/dropdown/checkbox), required flag, validation
-  rules (regex, max length, uppercase, unique), and dropdown options.
-- **Records**: the actual data rows for a business case, stored as JSON in
-  the `records.data` column, validated against the business case's field
-  definitions on create/update.
-- **Soft delete**: records are never hard-deleted; `is_active` is set to
-  `false` so history is preserved for the data team.
-- **Export**: `GET /business-cases/{slug}/export` returns a CSV of active
-  records with JSON fields flattened into columns.
-
-## Roles
-
-- **admin**: manage business cases and field definitions, plus everything editors can do
-- **editor**: create/update/soft-delete records
-- **viewer**: read-only access to records and exports
-
-## Local development (without Docker)
+## Development tanpa Docker
 
 ### Backend
 
 ```bash
 cd backend
 python -m venv .venv
-.venv/Scripts/activate   # or source .venv/bin/activate on Linux/macOS
+source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env       # adjust DATABASE_URL to a local MySQL or sqlite
+cp .env.example .env
 alembic upgrade head
 python seed.py
 uvicorn app.main:app --reload
 ```
 
-Run tests:
+Menjalankan test backend:
 
 ```bash
-pytest
+pytest -q
 ```
+
+Test backend memeriksa login, permission role, pembuatan Mapping Workspace, definisi
+field, CRUD record, soft delete, dan validasi data dinamis.
+
+## Standar URL dan API
+
+Saga menggunakan istilah **Mapping Workspace** pada halaman pengguna dan kontrak
+API. Endpoint utama menggunakan prefix berikut:
+
+```text
+GET    /mapping-workspaces
+POST   /mapping-workspaces
+GET    /mapping-workspaces/{slug}
+POST   /mapping-workspaces/{slug}/fields
+GET    /mapping-workspaces/{slug}/records
+POST   /mapping-workspaces/{slug}/records
+GET    /mapping-workspaces/{slug}/export
+```
+
+Nama class dan tabel internal `BusinessCase` tetap dipertahankan untuk menjaga
+kompatibilitas database. Istilah tersebut tidak digunakan sebagai URL publik.
 
 ### Frontend
 
@@ -285,14 +220,27 @@ npm install
 npm run dev
 ```
 
-The Vite dev server proxies `/api` to `http://localhost:8000` (see
-`vite.config.ts`), so the backend must be running locally on port 8000.
+Pemeriksaan frontend:
 
-## Project structure
+```bash
+npm run lint
+npm run build
+```
 
+Vite meneruskan request `/api` ke backend lokal pada port `8000`.
+
+## Mengakses MySQL dari DBeaver
+
+Gunakan koneksi MySQL berikut untuk konfigurasi development default:
+
+```text
+Host: localhost
+Port: 3306
+Database: saga
+Username: saga
+Password: saga
 ```
-hela/
-  backend/      FastAPI app, Alembic migrations, seed script, pytest tests
-  frontend/      React + TypeScript SPA
-  docker-compose.yml
-```
+
+Untuk MySQL 8 lokal, jika DBeaver menampilkan `Public Key Retrieval is not
+allowed`, tambahkan driver property `allowPublicKeyRetrieval=true`. SSL boleh
+dinonaktifkan hanya untuk lingkungan lokal.

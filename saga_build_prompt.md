@@ -1,12 +1,12 @@
-# Prompt: Build "hela" — Generic CRUD Data Management Platform
+# Prompt: Build "Saga" — Generic CRUD Data Management Platform
 
 ## Context
 
 This is a new, standalone project — do not reuse or depend on any existing repo. The background: a data team currently manages several "business case" datasets (e.g. a staff referral rewards program) via a manual Excel-upload workflow — business users fill Excel files, the data team cleans/transforms them, then loads the result into a Cloudera/Impala data warehouse for reporting. This is error-prone and slow.
 
-"hela" replaces that workflow: business users maintain data directly through a web CRUD UI, backed by MySQL. The data team then queries MySQL directly (or via an export endpoint) to feed the existing Cloudera pipeline — no Excel/SFTP step needed going forward.
+Saga replaces that workflow: business users maintain data directly through a web CRUD UI, backed by MySQL. The data team then queries MySQL directly (or via an export endpoint) to feed the existing Cloudera pipeline — no Excel/SFTP step needed going forward.
 
-Build a web application called **"hela"** — a generic data management platform that replaces an Excel-upload workflow. Business users will directly create, read, update, and delete (CRUD) operational records through a web UI, instead of submitting Excel files for a data team to clean and load into a warehouse. The data team will query the underlying MySQL database directly for extraction into the downstream warehouse (Cloudera/Impala).
+Build a web application called **"Saga"** — a generic data management platform that replaces an Excel-upload workflow. Business users will directly create, read, update, and delete (CRUD) operational records through a web UI, instead of submitting Excel files for a data team to clean and load into a warehouse. The data team will query the underlying MySQL database directly for extraction into the downstream warehouse (Cloudera/Impala).
 
 ## Core concept: Business Cases (BUs)
 
@@ -28,7 +28,7 @@ Fields:
 
 - Backend: Python, FastAPI, SQLAlchemy, MySQL (pymysql), Alembic for migrations
 - Frontend: React (or simple server-rendered with Jinja2 + HTMX if simpler is preferred — pick one)
-- Auth: basic user login with roles (`admin`, `editor`/`viewer`)
+- Auth: user login with roles (`superuser`, `company_admin`, `division_admin`, `member`)
 
 ## Data model
 
@@ -61,7 +61,7 @@ Fields:
 ## Project structure
 
 ```
-hela/
+saga/
   backend/
     app/
       main.py
@@ -93,5 +93,5 @@ hela/
 
 ## Open decisions — ask the user before starting
 
-- **Project location**: where on disk should the `hela/` project be created?
+- **Project location**: where on disk should the `saga/` project be created?
 - **Frontend stack**: React (separate SPA + Nginx container) vs. Jinja2 + HTMX (server-rendered, single container, simpler to build/maintain solo)?

@@ -13,3 +13,5 @@ frontend/dist/
 
 # Misc
 .DS_Store
+logs.txt
+*.log

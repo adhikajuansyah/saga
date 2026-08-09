@@ -1,14 +1,17 @@
-def test_login_success(client, admin_token):
-    assert admin_token
+def test_login_success(client, superuser_token):
+    assert superuser_token
 
-    response = client.get("/auth/me", headers={"Authorization": f"Bearer {admin_token}"})
+    response = client.get("/auth/me", headers={"Authorization": f"Bearer {superuser_token}"})
     assert response.status_code == 200
-    assert response.json()["username"] == "admin"
-    assert response.json()["role"] == "admin"
+    assert response.json()["username"] == "admin@saga.com"
+    assert response.json()["role"] == "superuser"
 
 
-def test_login_invalid_credentials(client, admin_token):
-    response = client.post("/auth/login", data={"username": "admin", "password": "wrong"})
+def test_login_invalid_credentials(client, superuser_token):
+    response = client.post(
+        "/auth/login",
+        data={"username": "admin@saga.com", "password": "wrong"},
+    )
     assert response.status_code == 401
 
 

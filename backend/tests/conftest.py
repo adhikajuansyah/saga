@@ -7,6 +7,8 @@ from sqlalchemy.pool import StaticPool
 from app.database import Base, get_db
 from app.main import app
 from app.crud.user import create_user
+from app.models.company import Company
+from app.models.division import Division
 from app.models.user import UserRole
 from app.models.business_case import BusinessCase
 from app.models.field_definition import FieldDefinition, FieldType
@@ -47,30 +49,55 @@ def client(db_session):
 
 
 @pytest.fixture()
-def admin_token(client, db_session):
-    create_user(db_session, "admin", "admin123", role=UserRole.admin)
-    response = client.post("/auth/login", data={"username": "admin", "password": "admin123"})
+def organization(db_session):
+    company = Company(name="Saga HQ")
+    db_session.add(company)
+    db_session.flush()
+
+    division = Division(name="Data & Analytics", company_id=company.id)
+    db_session.add(division)
+    db_session.commit()
+    db_session.refresh(company)
+    db_session.refresh(division)
+    return company, division
+
+
+@pytest.fixture()
+def superuser_token(client, db_session):
+    create_user(db_session, "admin@saga.com", "admin123", role=UserRole.superuser)
+    response = client.post(
+        "/auth/login",
+        data={"username": "admin@saga.com", "password": "admin123"},
+    )
     return response.json()["access_token"]
 
 
 @pytest.fixture()
-def editor_token(client, db_session):
-    create_user(db_session, "editor", "editor123", role=UserRole.editor)
-    response = client.post("/auth/login", data={"username": "editor", "password": "editor123"})
+def member_token(client, db_session, organization):
+    company, division = organization
+    create_user(
+        db_session,
+        "member",
+        "member123",
+        role=UserRole.member,
+        company_id=company.id,
+        division_id=division.id,
+    )
+    response = client.post(
+        "/auth/login",
+        data={"username": "member", "password": "member123"},
+    )
     return response.json()["access_token"]
 
 
 @pytest.fixture()
-def viewer_token(client, db_session):
-    create_user(db_session, "viewer", "viewer123", role=UserRole.viewer)
-    response = client.post("/auth/login", data={"username": "viewer", "password": "viewer123"})
-    return response.json()["access_token"]
-
-
-@pytest.fixture()
-def referral_staff_bc(db_session):
+def referral_staff_bc(db_session, organization):
+    _company, division = organization
     business_case = BusinessCase(
-        name="Referral Staff", slug="referral-staff", description="Staff referral rewards program"
+        name="Referral Staff",
+        slug="referral-staff",
+        description="Staff referral rewards program",
+        division_id=division.id,
     )
     db_session.add(business_case)
     db_session.commit()

@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { listDivisions, createDivision, updateDivision, deleteDivision, listCompanies } from "../api/organizations";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { createDivision, deleteDivision, listCompanies, listDivisions, updateDivision } from "../api/organizations";
 import { getSystemLogs, type SystemLog } from "../api/logs";
 import { extractErrorMessage } from "../api/errors";
-import type { Division, Company } from "../types";
+import type { Company, Division } from "../types";
 import { useAuth } from "../context/AuthContext";
+import AdminPageHeader, { AdminIcon } from "../components/AdminPageHeader";
 import SystemLogViewer from "../components/SystemLogViewer";
 
 export default function DivisionsPage() {
@@ -12,49 +13,57 @@ export default function DivisionsPage() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [search, setSearch] = useState("");
   const [name, setName] = useState("");
   const [companyId, setCompanyId] = useState<number | "">("");
   const [error, setError] = useState<string | null>(null);
-
   const [editingDivision, setEditingDivision] = useState<{ id: number; name: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
-
   const [viewingLogsFor, setViewingLogsFor] = useState<Division | null>(null);
   const [logs, setLogs] = useState<SystemLog[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
 
-  function load() {
+  const load = useCallback(async () => {
     setLoading(true);
-    Promise.all([listDivisions(), listCompanies()])
-      .then(([divs, comps]) => {
-        setDivisions(divs);
-        setCompanies(comps);
-        if (user?.role === "company_admin" && user.company_id) {
-          setCompanyId(user.company_id);
-        } else if (comps.length > 0) {
-          setCompanyId(comps[0].id);
-        }
-      })
-      .finally(() => setLoading(false));
-  }
+    setActionError(null);
+    try {
+      const [divisionItems, companyItems] = await Promise.all([listDivisions(), listCompanies()]);
+      setDivisions(divisionItems);
+      setCompanies(companyItems);
+      if (user?.role === "company_admin" && user.company_id) setCompanyId(user.company_id);
+      else if (companyItems.length > 0) setCompanyId((current) => current || companyItems[0].id);
+    } catch (loadError) {
+      setActionError(extractErrorMessage(loadError, "Failed to load divisions"));
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
 
-  useEffect(() => {
-    load();
-  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const companyNameById = useMemo(() => new Map(companies.map((company) => [company.id, company.name])), [companies]);
+  const filteredDivisions = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+    if (!keyword) return divisions;
+    return divisions.filter((division) => `${division.name} ${companyNameById.get(division.company_id) || ""}`.toLowerCase().includes(keyword));
+  }, [companyNameById, divisions, search]);
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
     if (!companyId) return;
     setError(null);
+    setSaving(true);
     try {
-      await createDivision({ name, company_id: Number(companyId) });
+      await createDivision({ name: name.trim(), company_id: Number(companyId) });
       setName("");
       setShowForm(false);
-      load();
-    } catch (err) {
-      setError(extractErrorMessage(err, "Failed to create division"));
+      await load();
+    } catch (createError) {
+      setError(extractErrorMessage(createError, "Failed to create division"));
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -66,154 +75,90 @@ export default function DivisionsPage() {
     try {
       await updateDivision(editingDivision.id, { name: editingDivision.name.trim() });
       setEditingDivision(null);
-      load();
-    } catch (err) {
-      setEditError(extractErrorMessage(err, "Failed to update division"));
+      await load();
+    } catch (updateError) {
+      setEditError(extractErrorMessage(updateError, "Failed to update division"));
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleDelete(id: number, divName: string) {
-    if (!confirm(`Delete division "${divName}"? This will also delete its business cases and users.`)) return;
+  async function handleDelete(id: number, divisionName: string) {
+    if (!window.confirm(`Delete division “${divisionName}”? This also deletes its mapping workspaces and users.`)) return;
     setActionError(null);
     try {
       await deleteDivision(id);
-      load();
-    } catch (err) {
-      setActionError(extractErrorMessage(err, "Failed to delete division"));
+      await load();
+    } catch (deleteError) {
+      setActionError(extractErrorMessage(deleteError, "Failed to delete division"));
     }
   }
 
-  async function handleViewLogs(divItem: Division) {
-    setViewingLogsFor(divItem);
+  async function handleViewLogs(division: Division) {
+    setViewingLogsFor(division);
     setLoadingLogs(true);
     setLogs([]);
     try {
-      const fetchedLogs = await getSystemLogs("division", divItem.id);
-      setLogs(fetchedLogs);
-    } catch (err) {
-      console.error(err);
+      setLogs(await getSystemLogs("division", division.id));
     } finally {
       setLoadingLogs(false);
     }
   }
 
-  if (loading) return <div className="page">Loading...</div>;
+  if (loading) return <div className="page records-loading"><span className="loading-ring" />Loading divisions...</div>;
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <h1>Divisions Management</h1>
-        <button onClick={() => setShowForm((v) => !v)}>
-          {showForm ? "Cancel" : "New Division"}
-        </button>
-      </div>
+    <div className="page admin-page">
+      <AdminPageHeader icon="divisions" eyebrow="Organization structure" title="Divisions" description="Organize teams within each company and control the scope of users and mapping workspaces." count={divisions.length} countLabel="Divisions" actionLabel="New division" actionActive={showForm} onAction={() => { setShowForm((visible) => !visible); setError(null); }} />
 
       {showForm && (
-        <form className="inline-form" onSubmit={handleCreate}>
-          {user?.role === "superuser" && (
-            <div className="form-row">
-              <label>Company</label>
-              <select value={companyId} onChange={(e) => setCompanyId(Number(e.target.value))} required>
-                {companies.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-            </div>
-          )}
-          <div className="form-row">
-            <label>Division Name</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} required />
-          </div>
-          {error && <div className="form-error">{error}</div>}
-          <div className="form-actions">
-            <button type="submit">Create</button>
-          </div>
-        </form>
+        <section className="admin-form-panel">
+          <div className="admin-form-heading"><div><span>New organizational unit</span><h2>Create division</h2></div><p>Assign the division to its owning company.</p></div>
+          <form className="admin-create-form" onSubmit={handleCreate}>
+            {user?.role === "superuser" && <div className="form-row"><label htmlFor="division-company">Company</label><select id="division-company" value={companyId} onChange={(event) => setCompanyId(Number(event.target.value))} required>{companies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}</select></div>}
+            <div className="form-row"><label htmlFor="division-name">Division name</label><input id="division-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Example: Data & Analytics" required /></div>
+            {error && <div className="form-error">{error}</div>}
+            <div className="form-actions"><button type="submit" disabled={saving}>{saving ? "Creating..." : "Create division"}</button><button type="button" className="secondary" onClick={() => setShowForm(false)} disabled={saving}>Cancel</button></div>
+          </form>
+        </section>
       )}
 
-      {actionError && <div className="form-error" style={{ marginBottom: 16 }}>{actionError}</div>}
+      {actionError && <div className="records-inline-error" role="alert"><span>{actionError}</span><button type="button" onClick={load}>Try again</button></div>}
 
-      <div className="table-responsive">
-        <table className="dynamic-table">
-          <thead>
-            <tr>
-              <th>Company</th>
-              <th>Division Name</th>
-              <th>Created At (DD-MM-YYYY)</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {divisions.map((d) => {
-              const compName = companies.find(c => c.id === d.company_id)?.name || "Unknown";
-              return (
-                <tr key={d.id}>
-                  <td>{compName}</td>
-                  <td>{d.name}</td>
-                  <td>{new Date(d.created_at.endsWith("Z") ? d.created_at : d.created_at + "Z").toLocaleString("id-ID", { timeZone: "Asia/Jakarta", timeZoneName: "short" })}</td>
-                  <td>
-                    <div className="actions-cell">
-                      <button onClick={() => { setEditingDivision({ id: d.id, name: d.name }); setActionError(null); }}>
-                        Edit
-                      </button>
-                      <button className="danger" onClick={() => handleDelete(d.id, d.name)}>
-                        Delete
-                      </button>
-                      <button className="secondary" onClick={() => handleViewLogs(d)}>
-                        Log
-                      </button>
-                    </div>
-                  </td>
+      <section className="admin-table-card">
+        <header className="admin-table-toolbar"><div><p>Organization directory</p><h2>Division list</h2></div><label className="admin-search"><AdminIcon name="search" /><input type="search" aria-label="Search divisions" placeholder="Search division or company..." value={search} onChange={(event) => setSearch(event.target.value)} /></label></header>
+        <div className="table-responsive admin-table-scroll">
+          <table className="admin-table">
+            <thead><tr><th>Division</th><th>Company</th><th>Created</th><th>Actions</th></tr></thead>
+            <tbody>
+              {filteredDivisions.map((division) => (
+                <tr key={division.id}>
+                  <td><div className="admin-entity"><span>{division.name.charAt(0).toUpperCase()}</span><div><strong>{division.name}</strong><small>Division #{division.id}</small></div></div></td>
+                  <td><span className="admin-relation-chip">{companyNameById.get(division.company_id) || "Unknown company"}</span></td>
+                  <td>{new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(division.created_at))}</td>
+                  <td><div className="admin-row-actions">
+                    <button type="button" onClick={() => { setEditingDivision({ id: division.id, name: division.name }); setEditError(null); }} title="Edit division"><AdminIcon name="edit" /></button>
+                    <button type="button" onClick={() => handleViewLogs(division)} title="View audit trail"><AdminIcon name="history" /></button>
+                    <button type="button" className="danger" onClick={() => handleDelete(division.id, division.name)} title="Delete division"><AdminIcon name="delete" /></button>
+                  </div></td>
                 </tr>
-              );
-            })}
-            {divisions.length === 0 && (
-              <tr>
-                <td colSpan={4} className="empty-row">No divisions found</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+              ))}
+              {filteredDivisions.length === 0 && <tr><td colSpan={4} className="admin-empty"><strong>{search ? "No matching divisions" : "No divisions yet"}</strong><span>{search ? "Try another search keyword." : "Create the first division to organize users and workspaces."}</span></td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {editingDivision && (
         <div className="modal-overlay" onClick={() => !saving && setEditingDivision(null)}>
-          <div className="modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>Edit Division</h2>
-              <button className="secondary" onClick={() => setEditingDivision(null)} disabled={saving}>Close</button>
-            </div>
-            <form onSubmit={handleUpdate}>
-              <div className="form-row">
-                <label>Division Name</label>
-                <input
-                  value={editingDivision.name}
-                  onChange={(e) => setEditingDivision({ ...editingDivision, name: e.target.value })}
-                  required
-                />
-              </div>
-              {editError && <div className="form-error">{editError}</div>}
-              <div className="form-actions">
-                <button type="submit" disabled={saving}>{saving ? "Saving..." : "Save"}</button>
-                <button type="button" className="secondary" onClick={() => setEditingDivision(null)} disabled={saving}>
-                  Cancel
-                </button>
-              </div>
-            </form>
+          <div className="modal admin-edit-modal" role="dialog" aria-modal="true" aria-labelledby="edit-division-title" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-header"><div><span className="modal-kicker">Division #{editingDivision.id}</span><h2 id="edit-division-title">Edit division</h2></div><button className="secondary" type="button" onClick={() => setEditingDivision(null)} disabled={saving}>Close</button></div>
+            <form onSubmit={handleUpdate}><div className="form-row"><label htmlFor="edit-division-name">Division name</label><input id="edit-division-name" value={editingDivision.name} onChange={(event) => setEditingDivision({ ...editingDivision, name: event.target.value })} required /></div>{editError && <div className="form-error">{editError}</div>}<div className="form-actions"><button type="submit" disabled={saving}>{saving ? "Saving..." : "Save changes"}</button><button type="button" className="secondary" onClick={() => setEditingDivision(null)} disabled={saving}>Cancel</button></div></form>
           </div>
         </div>
       )}
 
-      {viewingLogsFor && (
-        <SystemLogViewer 
-          entityName={viewingLogsFor.name} 
-          logs={logs} 
-          loading={loadingLogs} 
-          onClose={() => setViewingLogsFor(null)} 
-        />
-      )}
+      {viewingLogsFor && <SystemLogViewer entityName={viewingLogsFor.name} logs={logs} loading={loadingLogs} onClose={() => setViewingLogsFor(null)} />}
     </div>
   );
 }

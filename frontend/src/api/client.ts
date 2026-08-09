@@ -7,7 +7,7 @@ export const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem("hela_token");
+  const token = localStorage.getItem("saga_token");
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -18,7 +18,7 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem("hela_token");
+      localStorage.removeItem("saga_token");
       if (window.location.pathname !== "/login") {
         alert("Sesi login Anda telah kedaluwarsa. Silakan masuk kembali.");
         window.location.href = "/login";

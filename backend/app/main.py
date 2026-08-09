@@ -1,16 +1,11 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from contextlib import asynccontextmanager
-from sqlalchemy.orm import Session
-from app.database import SessionLocal
-from app.models.user import User, UserRole
-from app.core.security import hash_password
 from app.config import settings
 from app.routers import auth, business_cases, export, field_definitions, records, users, organizations, system_logs
 
 
-app = FastAPI(title="hela", description="Generic CRUD data management platform")
+app = FastAPI(title="Saga", description="Generic CRUD data management platform")
 
 app.add_middleware(
     CORSMiddleware,

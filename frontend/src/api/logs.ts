@@ -5,8 +5,8 @@ export interface SystemLog {
   entity_type: string;
   entity_id: number;
   action: string;
-  old_data: Record<string, any> | null;
-  new_data: Record<string, any> | null;
+  old_data: Record<string, unknown> | null;
+  new_data: Record<string, unknown> | null;
   changed_by: string | null;
   changed_at: string;
 }

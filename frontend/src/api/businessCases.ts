@@ -2,12 +2,12 @@ import { apiClient } from "./client";
 import type { BusinessCase, BusinessCaseDetail, FieldDefinition } from "../types";
 
 export async function listBusinessCases(): Promise<BusinessCase[]> {
-  const response = await apiClient.get("/business-cases");
+  const response = await apiClient.get("/mapping-workspaces");
   return response.data as BusinessCase[];
 }
 
 export async function getBusinessCase(slug: string): Promise<BusinessCaseDetail> {
-  const response = await apiClient.get(`/business-cases/${slug}`);
+  const response = await apiClient.get(`/mapping-workspaces/${slug}`);
   return response.data as BusinessCaseDetail;
 }
 
@@ -17,7 +17,7 @@ export async function createBusinessCase(payload: {
   division_id: number;
   description?: string;
 }): Promise<BusinessCase> {
-  const response = await apiClient.post("/business-cases", payload);
+  const response = await apiClient.post("/mapping-workspaces", payload);
   return response.data as BusinessCase;
 }
 
@@ -25,7 +25,7 @@ export async function createFieldDefinition(
   slug: string,
   payload: Omit<FieldDefinition, "id" | "business_case_id">
 ): Promise<FieldDefinition> {
-  const response = await apiClient.post(`/business-cases/${slug}/fields`, payload);
+  const response = await apiClient.post(`/mapping-workspaces/${slug}/fields`, payload);
   return response.data as FieldDefinition;
 }
 
@@ -34,10 +34,10 @@ export async function updateFieldDefinition(
   fieldId: number,
   payload: Partial<Omit<FieldDefinition, "id" | "business_case_id">>
 ): Promise<FieldDefinition> {
-  const response = await apiClient.put(`/business-cases/${slug}/fields/${fieldId}`, payload);
+  const response = await apiClient.put(`/mapping-workspaces/${slug}/fields/${fieldId}`, payload);
   return response.data as FieldDefinition;
 }
 
 export async function deleteFieldDefinition(slug: string, fieldId: number): Promise<void> {
-  await apiClient.delete(`/business-cases/${slug}/fields/${fieldId}`);
+  await apiClient.delete(`/mapping-workspaces/${slug}/fields/${fieldId}`);
 }

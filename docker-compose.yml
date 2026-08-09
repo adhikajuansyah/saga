@@ -3,9 +3,9 @@ services:
     image: mysql:8.4
     restart: unless-stopped
     environment:
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-hela}
-      MYSQL_USER: ${MYSQL_USER:-hela}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-hela}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-saga}
+      MYSQL_USER: ${MYSQL_USER:-saga}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-saga}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
     ports:
       - "${DB_PORT:-3306}:3306"
@@ -24,12 +24,12 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: mysql+pymysql://${MYSQL_USER:-hela}:${MYSQL_PASSWORD:-hela}@db:3306/${MYSQL_DATABASE:-hela}
+      DATABASE_URL: mysql+pymysql://${MYSQL_USER:-saga}:${MYSQL_PASSWORD:-saga}@db:3306/${MYSQL_DATABASE:-saga}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-me-to-a-random-secret}
       JWT_ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-480}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
-      SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-admin@hela.com}
+      SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-admin@saga.com}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-admin123}
     ports:
       - "${BACKEND_PORT:-8000}:8000"

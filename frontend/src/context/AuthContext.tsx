@@ -16,26 +16,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem("hela_token");
+    const token = localStorage.getItem("saga_token");
     if (!token) {
       setLoading(false);
       return;
     }
     getCurrentUser()
       .then(setUser)
-      .catch(() => localStorage.removeItem("hela_token"))
+      .catch(() => localStorage.removeItem("saga_token"))
       .finally(() => setLoading(false));
   }, []);
 
   async function login(username: string, password: string) {
     const token = await loginRequest(username, password);
-    localStorage.setItem("hela_token", token);
+    localStorage.setItem("saga_token", token);
     const currentUser = await getCurrentUser();
     setUser(currentUser);
   }
 
   function logout() {
-    localStorage.removeItem("hela_token");
+    localStorage.removeItem("saga_token");
     setUser(null);
   }
 

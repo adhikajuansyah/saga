@@ -1,129 +1,167 @@
-import { Fragment, useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import {
-  createFieldDefinition,
-  deleteFieldDefinition,
-  getBusinessCase,
-  updateFieldDefinition,
-} from "../api/businessCases";
-import type { BusinessCaseDetail, FieldDefinition } from "../types";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { createFieldDefinition, deleteFieldDefinition, getBusinessCase, updateFieldDefinition } from "../api/businessCases";
+import { extractErrorMessage } from "../api/errors";
+import type { BusinessCaseDetail, FieldDefinition, FieldType } from "../types";
 import FieldEditor from "../components/FieldEditor";
+
+const TYPE_LABELS: Record<FieldType, string> = {
+  text: "Text",
+  number: "Number",
+  date: "Date",
+  dropdown: "Dropdown",
+  checkbox: "Checkbox",
+};
+
+function validationItems(field: FieldDefinition) {
+  const items: string[] = [];
+  if (field.options?.length) items.push(`${field.options.length} options`);
+  if (field.validation_rule?.regex) items.push("Pattern");
+  if (field.validation_rule?.max_length) items.push(`Max ${field.validation_rule.max_length}`);
+  if (field.validation_rule?.uppercase) items.push("Uppercase");
+  if (field.validation_rule?.unique) items.push("Unique");
+  return items;
+}
 
 export default function BusinessCaseSchemaPage() {
   const { slug } = useParams<{ slug: string }>();
   const [businessCase, setBusinessCase] = useState<BusinessCaseDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [editingField, setEditingField] = useState<FieldDefinition | null>(null);
   const [showNewField, setShowNewField] = useState(false);
 
-  function load() {
+  const load = useCallback(async () => {
     if (!slug) return;
     setLoading(true);
-    getBusinessCase(slug)
-      .then(setBusinessCase)
-      .catch((err) => {
-        console.error(err);
-        alert("Gagal memuat: " + (err.response?.data?.detail || err.message));
-      })
-      .finally(() => setLoading(false));
-  }
+    setError(null);
+    try {
+      setBusinessCase(await getBusinessCase(slug));
+    } catch (loadError) {
+      setError(extractErrorMessage(loadError, "Gagal memuat schema"));
+    } finally {
+      setLoading(false);
+    }
+  }, [slug]);
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug]);
+  }, [load]);
 
-  if (loading) return <div className="page">Loading...</div>;
-  if (!businessCase || !slug) return <div className="page">Business Case tidak ditemukan atau gagal dimuat.</div>;
+  if (loading) return <div className="page records-loading"><span className="loading-ring" />Loading schema...</div>;
+  if (error || !businessCase || !slug) {
+    return (
+      <div className="page records-state-panel">
+        <strong>Schema tidak dapat dimuat</strong>
+        <span>{error || "Mapping Workspace tidak ditemukan."}</span>
+        <Link to="/mapping-workspaces">Kembali ke Mapping Workspaces</Link>
+      </div>
+    );
+  }
 
-  const fields = businessCase.field_definitions;
-  const nextOrder = fields.length > 0 ? Math.max(...fields.map((f) => f.display_order)) + 1 : 1;
+  const fields = [...businessCase.field_definitions].sort((a, b) => a.display_order - b.display_order);
+  const nextOrder = fields.length > 0 ? Math.max(...fields.map((field) => field.display_order)) + 1 : 1;
+  const requiredFields = fields.filter((field) => field.is_required).length;
+  const fieldTypes = new Set(fields.map((field) => field.field_type)).size;
 
   async function handleCreate(payload: Omit<FieldDefinition, "id" | "business_case_id">) {
     await createFieldDefinition(slug!, payload);
     setShowNewField(false);
-    load();
+    await load();
   }
 
   async function handleUpdate(payload: Omit<FieldDefinition, "id" | "business_case_id">) {
     if (!editingField) return;
     await updateFieldDefinition(slug!, editingField.id, payload);
     setEditingField(null);
-    load();
+    await load();
   }
 
   async function handleDelete(field: FieldDefinition) {
-    if (!confirm(`Delete field "${field.field_label}"?`)) return;
-    await deleteFieldDefinition(slug!, field.id);
-    load();
+    if (!window.confirm(`Delete field “${field.field_label}”? Existing values for this field will no longer be shown in the workspace.`)) return;
+    try {
+      await deleteFieldDefinition(slug!, field.id);
+      await load();
+    } catch (deleteError) {
+      setError(extractErrorMessage(deleteError, "Failed to delete field"));
+    }
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <h1>{businessCase.name} - Schema</h1>
-        <button onClick={() => setShowNewField((v) => !v)}>
-          {showNewField ? "Cancel" : "Add Field"}
+    <div className="page schema-page">
+      <nav className="records-breadcrumb" aria-label="Breadcrumb">
+        <Link to="/mapping-workspaces">Mapping Workspaces</Link><span aria-hidden="true">/</span><Link to={`/mapping-workspaces/${slug}`}>{businessCase.name}</Link><span aria-hidden="true">/</span><span>Edit Schema</span>
+      </nav>
+
+      <section className="schema-hero">
+        <div className="schema-hero-copy">
+          <p className="schema-eyebrow">Schema configuration</p>
+          <h1>{businessCase.name}</h1>
+          <p>Define how users enter data and how every value is validated before it moves downstream.</p>
+        </div>
+        <button type="button" className="schema-add-button" onClick={() => { setEditingField(null); setShowNewField((visible) => !visible); }}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>{showNewField ? "Close editor" : "Add field"}
         </button>
-      </div>
+      </section>
+
+      <section className="schema-summary" aria-label="Schema summary">
+        <article><span>01</span><div><strong>{fields.length}</strong><p>Total fields</p></div></article>
+        <article><span>02</span><div><strong>{requiredFields}</strong><p>Required fields</p></div></article>
+        <article><span>03</span><div><strong>{fieldTypes}</strong><p>Field types used</p></div></article>
+      </section>
 
       {showNewField && (
-        <FieldEditor nextDisplayOrder={nextOrder} onSave={handleCreate} onCancel={() => setShowNewField(false)} />
+        <section className="schema-editor-panel">
+          <div className="schema-editor-heading"><div><span>Field {nextOrder}</span><h2>Add schema field</h2></div><p>Create a reusable definition for data entry and validation.</p></div>
+          <FieldEditor nextDisplayOrder={nextOrder} onSave={handleCreate} onCancel={() => setShowNewField(false)} />
+        </section>
       )}
 
-      <table className="dynamic-table">
-        <thead>
-          <tr>
-            <th>Order</th>
-            <th>Field Name</th>
-            <th>Label</th>
-            <th>Type</th>
-            <th>Required</th>
-            <th>Validation</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {fields.map((field) => (
-            <Fragment key={field.id}>
-              <tr>
-                <td>{field.display_order}</td>
-                <td>{field.field_name}</td>
-                <td>{field.field_label}</td>
-                <td>{field.field_type}</td>
-                <td>{field.is_required ? "Yes" : "No"}</td>
-                <td>
-                  {field.options && <div>Options: {field.options.join(", ")}</div>}
-                  {field.validation_rule?.regex && <div>Regex: {field.validation_rule.regex}</div>}
-                  {field.validation_rule?.max_length && (
-                    <div>Max length: {field.validation_rule.max_length}</div>
-                  )}
-                  {field.validation_rule?.uppercase && <div>Uppercase</div>}
-                  {field.validation_rule?.unique && <div>Unique</div>}
-                </td>
-                <td className="actions-cell">
-                  <button onClick={() => setEditingField(field)}>Edit</button>
-                  <button className="danger" onClick={() => handleDelete(field)}>
-                    Delete
-                  </button>
-                </td>
-              </tr>
-              {editingField?.id === field.id && (
-                <tr>
-                  <td colSpan={7}>
-                    <FieldEditor
-                      field={field}
-                      nextDisplayOrder={nextOrder}
-                      onSave={handleUpdate}
-                      onCancel={() => setEditingField(null)}
-                    />
-                  </td>
-                </tr>
+      <section className="schema-table-card">
+        <header className="schema-table-heading">
+          <div><p>Field definitions</p><h2>Schema structure</h2></div>
+          <span>Ordered from top to bottom in the record form</span>
+        </header>
+
+        <div className="table-responsive schema-table-scroll">
+          <table className="schema-table">
+            <thead><tr><th>Order</th><th>Field</th><th>Type</th><th>Requirement</th><th>Validation</th><th>Actions</th></tr></thead>
+            <tbody>
+              {fields.map((field) => {
+                const validations = validationItems(field);
+                return (
+                  <Fragment key={field.id}>
+                    <tr>
+                      <td><span className="schema-order">{String(field.display_order).padStart(2, "0")}</span></td>
+                      <td><div className="schema-field-name"><strong>{field.field_label}</strong><code>{field.field_name}</code></div></td>
+                      <td><span className={`schema-type type-${field.field_type}`}>{TYPE_LABELS[field.field_type]}</span></td>
+                      <td>{field.is_required ? <span className="schema-required">Required</span> : <span className="schema-optional">Optional</span>}</td>
+                      <td>
+                        {validations.length > 0 ? <div className="schema-validations">{validations.map((item) => <span key={item}>{item}</span>)}</div> : <span className="data-empty">No validation</span>}
+                      </td>
+                      <td className="schema-actions">
+                        <button type="button" onClick={() => { setShowNewField(false); setEditingField(field); }}>Edit</button>
+                        <button type="button" className="danger" onClick={() => handleDelete(field)}>Delete</button>
+                      </td>
+                    </tr>
+                    {editingField?.id === field.id && (
+                      <tr className="schema-edit-row"><td colSpan={6}>
+                        <div className="schema-inline-editor">
+                          <div className="schema-editor-heading"><div><span>Editing field</span><h2>{field.field_label}</h2></div><p>The field key is locked to protect existing data.</p></div>
+                          <FieldEditor field={field} nextDisplayOrder={nextOrder} onSave={handleUpdate} onCancel={() => setEditingField(null)} />
+                        </div>
+                      </td></tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+              {fields.length === 0 && (
+                <tr><td colSpan={6} className="schema-empty"><span>+</span><strong>No schema fields yet</strong><p>Add the first field to make this Mapping Workspace ready for data entry.</p></td></tr>
               )}
-            </Fragment>
-          ))}
-        </tbody>
-      </table>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }
