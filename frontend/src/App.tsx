@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Navigate, Route, Routes, Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import ProfileModal from "./components/ProfileModal";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import LoginPage from "./pages/LoginPage";
 import DashboardPage from "./pages/DashboardPage";
@@ -37,6 +38,7 @@ function Layout() {
     const saved = localStorage.getItem("saga_sidebar_collapsed");
     return saved === null ? true : saved === "true";
   });
+  const [showProfileModal, setShowProfileModal] = useState(false);
 
   function toggleSidebar() {
     setSidebarCollapsed((collapsed) => {
@@ -107,7 +109,14 @@ function Layout() {
             </nav>
 
             <div className="sidebar-footer">
-              <div className="sidebar-user" data-label={user.username}>
+              <div 
+                className="sidebar-user" 
+                data-label={user.username} 
+                onClick={() => setShowProfileModal(true)}
+                role="button"
+                tabIndex={0}
+                style={{ cursor: "pointer" }}
+              >
                 <span className="sidebar-avatar">{user.username.charAt(0).toUpperCase()}</span>
                 <span className="sidebar-user-copy sidebar-label">
                   <strong>{user.username}</strong>
@@ -119,6 +128,7 @@ function Layout() {
                 <span className="sidebar-label">Logout</span>
               </button>
             </div>
+            {showProfileModal && <ProfileModal user={user} onClose={() => setShowProfileModal(false)} />}
           </>
         )}
       </aside>

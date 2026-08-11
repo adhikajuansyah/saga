@@ -1,11 +1,17 @@
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.business_case import BusinessCase
+from app.models.division import Division
 from app.schemas.business_case import BusinessCaseCreate, BusinessCaseUpdate
 
 
 def get_business_cases(db: Session) -> list[BusinessCase]:
-    return db.query(BusinessCase).order_by(BusinessCase.id).all()
+    return (
+        db.query(BusinessCase)
+        .options(joinedload(BusinessCase.division).joinedload(Division.company))
+        .order_by(BusinessCase.id)
+        .all()
+    )
 
 
 def get_business_case(db: Session, business_case_id: int) -> BusinessCase | None:

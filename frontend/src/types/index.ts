@@ -51,6 +51,8 @@ export interface BusinessCase {
   slug: string;
   description: string | null;
   created_at: string;
+  company_name?: string;
+  division_name?: string;
 }
 
 export interface BusinessCaseDetail extends BusinessCase {

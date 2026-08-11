@@ -26,6 +26,8 @@ class BusinessCaseOut(BusinessCaseBase):
 
     id: int
     created_at: datetime
+    company_name: str | None = None
+    division_name: str | None = None
 
 
 class BusinessCaseDetail(BusinessCaseOut):

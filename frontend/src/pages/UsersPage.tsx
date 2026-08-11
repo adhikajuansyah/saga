@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
 import { createUser, deleteUser, listUsers, updateUser } from "../api/users";
 import { listCompanies, listDivisions } from "../api/organizations";
 import { getSystemLogs, type SystemLog } from "../api/logs";
@@ -12,6 +13,7 @@ const ROLES: UserRole[] = ["superuser", "company_admin", "division_admin", "memb
 const roleLabel = (role: UserRole) => role.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 export default function UsersPage() {
+  const navigate = useNavigate();
   const { user: currentUser } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -29,7 +31,7 @@ export default function UsersPage() {
   const [newCompanyId, setNewCompanyId] = useState<number | "">("");
   const [newDivisionId, setNewDivisionId] = useState<number | "">("");
   const [createError, setCreateError] = useState<string | null>(null);
-  const [editingUser, setEditingUser] = useState<{ id: number; username: string; role: UserRole; password: string } | null>(null);
+  const [editingUser, setEditingUser] = useState<{ id: number; username: string; role: UserRole; password: string; company_id: number | ""; division_id: number | "" } | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -63,6 +65,14 @@ export default function UsersPage() {
     return false;
   }), [currentUser?.role]);
 
+  const canEditUser = useCallback((user: User) => {
+    if (user.id === currentUser?.id) return false;
+    if (currentUser?.role === "superuser") return true;
+    if (currentUser?.role === "company_admin") return !["superuser", "company_admin"].includes(user.role);
+    if (currentUser?.role === "division_admin") return user.role === "member" && user.division_id === currentUser.division_id;
+    return false;
+  }, [currentUser]);
+
   const viewableRoles = useMemo(() => ROLES.filter((role) => {
     if (currentUser?.role === "superuser") return true;
     if (currentUser?.role === "company_admin") return role !== "superuser";
@@ -81,7 +91,8 @@ export default function UsersPage() {
   });
   const showCompanyColumn = ["company_admin", "division_admin", "member"].includes(selectedRoleFilter);
   const showDivisionColumn = ["division_admin", "member"].includes(selectedRoleFilter);
-  const columnCount = 3 + Number(showCompanyColumn) + Number(showDivisionColumn);
+  const showActionsColumn = filteredUsers.some(canEditUser);
+  const columnCount = 2 + Number(showCompanyColumn) + Number(showDivisionColumn) + Number(showActionsColumn);
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
@@ -116,7 +127,7 @@ export default function UsersPage() {
     if (!editingUser) return;
     setEditError(null); setSaving(true);
     try {
-      await updateUser(editingUser.id, { username: editingUser.username.trim(), role: editingUser.role, password: editingUser.password.trim() || undefined });
+      await updateUser(editingUser.id, { username: editingUser.username.trim(), role: editingUser.role, password: editingUser.password.trim() || undefined, company_id: editingUser.company_id ? Number(editingUser.company_id) : undefined, division_id: editingUser.division_id ? Number(editingUser.division_id) : undefined });
       setEditingUser(null); await load();
     } catch (updateError) { setEditError(extractErrorMessage(updateError, "Failed to update user")); }
     finally { setSaving(false); }
@@ -126,7 +137,18 @@ export default function UsersPage() {
 
   return (
     <div className="page admin-page users-admin-page">
-      <AdminPageHeader icon="users" eyebrow="Access management" title="Users" description="Manage accounts, organizational scope, and role-based access across Saga." count={users.length} countLabel="User accounts" actionLabel="New user" actionActive={showCreate} onAction={() => { setShowCreate((visible) => !visible); setCreateError(null); }} />
+      <AdminPageHeader icon="users" eyebrow="Access management" title="Users" description="Manage accounts, organizational scope, and role-based access across Saga." count={users.length} countLabel="User accounts" actionLabel="New user" actionActive={showCreate} onAction={() => { 
+        const opening = !showCreate;
+        setShowCreate(opening); 
+        if (opening) {
+          if (allowedRoles.includes(selectedRoleFilter)) {
+            setNewRole(selectedRoleFilter);
+          } else if (allowedRoles.length > 0) {
+            setNewRole(allowedRoles[0]);
+          }
+        }
+        setCreateError(null); 
+      }} />
 
       {showCreate && (
         <section className="admin-form-panel">
@@ -135,8 +157,8 @@ export default function UsersPage() {
             <div className="form-row"><label htmlFor="new-username">Username or email</label><input id="new-username" value={newUsername} onChange={(event) => setNewUsername(event.target.value)} placeholder="name@saga.com" required /></div>
             <div className="form-row"><label htmlFor="new-password">Temporary password</label><input id="new-password" type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="Set an initial password" required /></div>
             <div className="form-row"><label htmlFor="new-role">Role</label><select id="new-role" value={newRole} onChange={(event) => { setNewRole(event.target.value as UserRole); setNewCompanyId(""); setNewDivisionId(""); }}>{allowedRoles.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}</select></div>
-            {currentUser.role === "superuser" && ["company_admin", "division_admin", "member"].includes(newRole) && <div className="form-row"><label htmlFor="new-company">Company</label><select id="new-company" value={newCompanyId} onChange={(event) => { setNewCompanyId(event.target.value ? Number(event.target.value) : ""); setNewDivisionId(""); }} required><option value="">Select company</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}</select></div>}
-            {(currentUser.role === "superuser" || currentUser.role === "company_admin") && ["division_admin", "member"].includes(newRole) && <div className="form-row"><label htmlFor="new-division">Division</label><select id="new-division" value={newDivisionId} onChange={(event) => setNewDivisionId(event.target.value ? Number(event.target.value) : "")} required><option value="">Select division</option>{availableDivisions.map((division) => <option key={division.id} value={division.id}>{division.name}</option>)}</select></div>}
+            {currentUser.role === "superuser" && ["company_admin", "division_admin", "member"].includes(newRole) && <div className="form-row"><label htmlFor="new-company">Company</label><select id="new-company" value={newCompanyId} onChange={(event) => { if (event.target.value === "__ADD_COMPANY__") { navigate("/admin/companies"); return; } setNewCompanyId(event.target.value ? Number(event.target.value) : ""); setNewDivisionId(""); }} required><option value="">Select company</option><option value="__ADD_COMPANY__" style={{ backgroundColor: "#4f776e", color: "white", fontWeight: "bold" }}>+ Add new company</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}</select></div>}
+            {(currentUser.role === "superuser" || currentUser.role === "company_admin") && ["division_admin", "member"].includes(newRole) && <div className="form-row"><label htmlFor="new-division">Division</label><select id="new-division" value={newDivisionId} onChange={(event) => { if (event.target.value === "__ADD_DIVISION__") { navigate("/admin/divisions"); return; } setNewDivisionId(event.target.value ? Number(event.target.value) : ""); }} required><option value="">Select division</option><option value="__ADD_DIVISION__" style={{ backgroundColor: "#4f776e", color: "white", fontWeight: "bold" }}>+ Add new division</option>{availableDivisions.map((division) => <option key={division.id} value={division.id}>{division.name}</option>)}</select></div>}
             {createError && <div className="form-error">{createError}</div>}
             <div className="form-actions"><button type="submit" disabled={saving}>{saving ? "Creating..." : "Create user"}</button><button type="button" className="secondary" onClick={() => setShowCreate(false)} disabled={saving}>Cancel</button></div>
           </form>
@@ -155,7 +177,7 @@ export default function UsersPage() {
         </div>
         <div className="table-responsive admin-table-scroll">
           <table className="admin-table">
-            <thead><tr><th>User</th><th>Role</th>{showCompanyColumn && <th>Company</th>}{showDivisionColumn && <th>Division</th>}<th>Actions</th></tr></thead>
+            <thead><tr><th>User</th><th>Role</th>{showCompanyColumn && <th>Company</th>}{showDivisionColumn && <th>Division</th>}{showActionsColumn && <th>Actions</th>}</tr></thead>
             <tbody>
               {filteredUsers.map((user) => (
                 <tr key={user.id}>
@@ -163,11 +185,17 @@ export default function UsersPage() {
                   <td><span className={`role-badge role-${user.role}`}>{roleLabel(user.role)}</span></td>
                   {showCompanyColumn && <td><span className="admin-relation-chip">{companyNameById.get(user.company_id || -1) || "—"}</span></td>}
                   {showDivisionColumn && <td>{divisionNameById.get(user.division_id || -1) || <span className="data-empty">—</span>}</td>}
-                  <td><div className="admin-row-actions">
-                    <button type="button" onClick={() => { setEditingUser({ id: user.id, username: user.username, role: user.role, password: "" }); setEditError(null); }} title="Edit user"><AdminIcon name="edit" /></button>
-                    {user.role !== "superuser" && <button type="button" onClick={() => handleViewLogs(user)} title="View audit trail"><AdminIcon name="history" /></button>}
-                    <button type="button" className="danger" onClick={() => handleDelete(user.id, user.username)} title="Delete user"><AdminIcon name="delete" /></button>
-                  </div></td>
+                  {showActionsColumn && (
+                    <td>
+                      {canEditUser(user) && (
+                        <div className="admin-row-actions">
+                          <button type="button" onClick={() => { setEditingUser({ id: user.id, username: user.username, role: user.role, password: "", company_id: user.company_id || "", division_id: user.division_id || "" }); setEditError(null); }} title="Edit user"><AdminIcon name="edit" /></button>
+                          <button type="button" onClick={() => handleViewLogs(user)} title="View audit trail"><AdminIcon name="history" /></button>
+                          <button type="button" className="danger" onClick={() => handleDelete(user.id, user.username)} title="Delete user"><AdminIcon name="delete" /></button>
+                        </div>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
               {filteredUsers.length === 0 && <tr><td colSpan={columnCount} className="admin-empty"><strong>{search ? "No matching users" : `No ${roleLabel(selectedRoleFilter)} users`}</strong><span>{search ? "Try another search keyword." : "Create a user or select another role."}</span></td></tr>}
@@ -182,7 +210,9 @@ export default function UsersPage() {
             <div className="modal-header"><div><span className="modal-kicker">User #{editingUser.id}</span><h2 id="edit-user-title">Edit user</h2></div><button className="secondary" type="button" onClick={() => setEditingUser(null)} disabled={saving}>Close</button></div>
             <form onSubmit={handleEditSave}>
               <div className="form-row"><label htmlFor="edit-username">Username</label><input id="edit-username" value={editingUser.username} onChange={(event) => setEditingUser({ ...editingUser, username: event.target.value })} required /></div>
-              <div className="form-row"><label htmlFor="edit-role">Role</label><select id="edit-role" value={editingUser.role} onChange={(event) => setEditingUser({ ...editingUser, role: event.target.value as UserRole })}>{Array.from(new Set([editingUser.role, ...allowedRoles])).map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}</select></div>
+              <div className="form-row"><label htmlFor="edit-role">Role</label><select id="edit-role" value={editingUser.role} onChange={(event) => setEditingUser({ ...editingUser, role: event.target.value as UserRole, company_id: "", division_id: "" })}>{Array.from(new Set([editingUser.role, ...allowedRoles])).map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}</select></div>
+              {currentUser.role === "superuser" && ["company_admin", "division_admin", "member"].includes(editingUser.role) && <div className="form-row"><label htmlFor="edit-company">Company</label><select id="edit-company" value={editingUser.company_id} onChange={(event) => { if (event.target.value === "__ADD_COMPANY__") { navigate("/admin/companies"); return; } setEditingUser({ ...editingUser, company_id: event.target.value ? Number(event.target.value) : "", division_id: "" }); }} required><option value="">Select company</option><option value="__ADD_COMPANY__" style={{ backgroundColor: "#4f776e", color: "white", fontWeight: "bold" }}>+ Add new company</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}</select></div>}
+              {(currentUser.role === "superuser" || currentUser.role === "company_admin" || currentUser.role === "division_admin") && ["division_admin", "member"].includes(editingUser.role) && <div className="form-row"><label htmlFor="edit-division">Division</label><select id="edit-division" value={editingUser.division_id} onChange={(event) => { if (event.target.value === "__ADD_DIVISION__") { navigate("/admin/divisions"); return; } setEditingUser({ ...editingUser, division_id: event.target.value ? Number(event.target.value) : "" }); }} required><option value="">Select division</option><option value="__ADD_DIVISION__" style={{ backgroundColor: "#4f776e", color: "white", fontWeight: "bold" }}>+ Add new division</option>{divisions.filter((division) => editingUser.company_id ? division.company_id === Number(editingUser.company_id) : currentUser?.role === "company_admin" || currentUser?.role === "division_admin" ? division.company_id === currentUser.company_id : true).map((division) => <option key={division.id} value={division.id}>{division.name}</option>)}</select></div>}
               <div className="form-row"><label htmlFor="edit-password">New password <small>Optional</small></label><input id="edit-password" type="password" placeholder="Leave blank to keep the current password" value={editingUser.password} onChange={(event) => setEditingUser({ ...editingUser, password: event.target.value })} /></div>
               {editError && <div className="form-error">{editError}</div>}
               <div className="form-actions"><button type="submit" disabled={saving}>{saving ? "Saving..." : "Save changes"}</button><button type="button" className="secondary" onClick={() => setEditingUser(null)} disabled={saving}>Cancel</button></div>

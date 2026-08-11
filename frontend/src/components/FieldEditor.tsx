@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import { extractErrorMessage } from "../api/errors";
 import type { FieldDefinition, FieldType } from "../types";
 
@@ -32,14 +32,14 @@ function initialRegexMode(regex: string) {
 }
 
 function normalizeFieldName(value: string) {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, "_");
 }
 
 export default function FieldEditor({ field, nextDisplayOrder, onSave, onCancel }: FieldEditorProps) {
   const initialRegex = field?.validation_rule?.regex ?? "";
   const [fieldName, setFieldName] = useState(field?.field_name ?? "");
   const [fieldLabel, setFieldLabel] = useState(field?.field_label ?? "");
-  const [fieldType, setFieldType] = useState<FieldType>(field?.field_type ?? "text");
+  const [fieldType, setFieldType] = useState<FieldType | "">(field?.field_type ?? "");
   const [isRequired, setIsRequired] = useState(field?.is_required ?? false);
   const [options, setOptions] = useState<string[]>(field?.options ?? []);
   const [newOptionText, setNewOptionText] = useState("");
@@ -50,7 +50,52 @@ export default function FieldEditor({ field, nextDisplayOrder, onSave, onCancel 
   const [unique, setUnique] = useState(field?.validation_rule?.unique ?? false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [showAdvanced, setShowAdvanced] = useState(Boolean(field?.validation_rule?.max_length || field?.validation_rule?.uppercase || field?.validation_rule?.unique));
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(() => {
+    if (!field) return true;
+    return Boolean(field.validation_rule?.max_length || field.validation_rule?.uppercase || field.validation_rule?.unique);
+  });
+
+  const [cbLetters, setCbLetters] = useState(false);
+  const [cbNumbers, setCbNumbers] = useState(false);
+  const [cbSpaces, setCbSpaces] = useState(false);
+  const [cbHyphen, setCbHyphen] = useState(false);
+  const [cbDot, setCbDot] = useState(false);
+  const [cbComma, setCbComma] = useState(false);
+  const [cbApostrophe, setCbApostrophe] = useState(false);
+  const [cbParentheses, setCbParentheses] = useState(false);
+  const [cbUnderscore, setCbUnderscore] = useState(false);
+  const [cbSlash, setCbSlash] = useState(false);
+  const [otherChars, setOtherChars] = useState("");
+
+  useEffect(() => {
+    if (regexMode !== "custom") return;
+
+    const hasSelection = cbLetters || cbNumbers || cbSpaces || cbHyphen || cbDot || cbComma || cbApostrophe || cbParentheses || cbUnderscore || cbSlash || otherChars.trim().length > 0;
+    
+    if (hasSelection) {
+      let pattern = "^[";
+      if (cbLetters) pattern += "A-Za-z";
+      if (cbNumbers) pattern += "0-9";
+      if (cbSpaces) pattern += "\\s";
+      if (cbHyphen) pattern += "\\-";
+      if (cbDot) pattern += "\\.";
+      if (cbComma) pattern += ",";
+      if (cbApostrophe) pattern += "'";
+      if (cbParentheses) pattern += "()";
+      if (cbUnderscore) pattern += "_";
+      if (cbSlash) pattern += "/";
+      
+      const otherStr = otherChars.trim();
+      if (otherStr) {
+        const escaped = otherStr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        pattern += escaped;
+      }
+      
+      pattern += "]+$";
+      setRegex(pattern);
+    }
+  }, [cbLetters, cbNumbers, cbSpaces, cbHyphen, cbDot, cbComma, cbApostrophe, cbParentheses, cbUnderscore, cbSlash, otherChars, regexMode]);
 
   function addOption() {
     const option = newOptionText.trim();
@@ -61,9 +106,10 @@ export default function FieldEditor({ field, nextDisplayOrder, onSave, onCancel 
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    setHasSubmitted(true);
     setError(null);
-    if (!fieldName.trim() || !fieldLabel.trim()) {
-      setError("Field name and label are required");
+    if (!fieldName.trim() || !fieldLabel.trim() || !fieldType) {
+      setError("Field name, label, and field type are required");
       return;
     }
     if (fieldType === "dropdown" && options.length === 0) {
@@ -78,9 +124,9 @@ export default function FieldEditor({ field, nextDisplayOrder, onSave, onCancel 
     if ((fieldType === "text" || fieldType === "dropdown") && unique) validationRule.unique = true;
 
     const payload: Omit<FieldDefinition, "id" | "business_case_id"> = {
-      field_name: fieldName.trim(),
+      field_name: fieldName.replace(/^_|_$/g, "").trim(),
       field_label: fieldLabel.trim(),
-      field_type: fieldType,
+      field_type: fieldType as FieldType,
       is_required: isRequired,
       validation_rule: Object.keys(validationRule).length > 0 ? validationRule : null,
       options: fieldType === "dropdown" ? options : null,
@@ -104,17 +150,18 @@ export default function FieldEditor({ field, nextDisplayOrder, onSave, onCancel 
         <div className="field-editor-grid">
           <div className="form-row">
             <label htmlFor="schema-field-name">Field name <small>Database key</small></label>
-            <input id="schema-field-name" type="text" value={fieldName} onChange={(event) => setFieldName(normalizeFieldName(event.target.value))} disabled={Boolean(field)} placeholder="referral_code" />
+            <input id="schema-field-name" type="text" value={fieldName} onChange={(event) => setFieldName(normalizeFieldName(event.target.value))} disabled={Boolean(field)} placeholder="referral_code" style={hasSubmitted && !fieldName.trim() ? { borderColor: 'red' } : {}} />
             <span className="field-help">Lowercase letters, numbers, and underscores.</span>
           </div>
           <div className="form-row">
             <label htmlFor="schema-field-label">Display label</label>
-            <input id="schema-field-label" type="text" value={fieldLabel} onChange={(event) => setFieldLabel(event.target.value)} placeholder="Referral Code" />
+            <input id="schema-field-label" type="text" value={fieldLabel} onChange={(event) => setFieldLabel(event.target.value)} placeholder="Referral Code" style={hasSubmitted && !fieldLabel.trim() ? { borderColor: 'red' } : {}} />
             <span className="field-help">The label users see in forms and tables.</span>
           </div>
           <div className="form-row">
             <label htmlFor="schema-field-type">Field type</label>
-            <select id="schema-field-type" value={fieldType} onChange={(event) => setFieldType(event.target.value as FieldType)}>
+            <select id="schema-field-type" value={fieldType} onChange={(event) => setFieldType(event.target.value as FieldType)} style={hasSubmitted && !fieldType ? { borderColor: 'red' } : {}}>
+              <option value="" disabled>Select a field type</option>
               {FIELD_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label} — {type.description}</option>)}
             </select>
           </div>
@@ -135,7 +182,7 @@ export default function FieldEditor({ field, nextDisplayOrder, onSave, onCancel 
               )) : <span>No options added yet.</span>}
             </div>
             <div className="schema-option-input">
-              <input type="text" value={newOptionText} onChange={(event) => setNewOptionText(event.target.value)} placeholder="Type a new option..." onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addOption(); } }} />
+              <input type="text" value={newOptionText} onChange={(event) => setNewOptionText(event.target.value)} placeholder="Type a new option..." onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addOption(); } }} style={hasSubmitted && fieldType === "dropdown" && options.length === 0 ? { borderColor: 'red' } : {}} />
               <button type="button" onClick={addOption}>Add option</button>
             </div>
           </div>
@@ -153,7 +200,66 @@ export default function FieldEditor({ field, nextDisplayOrder, onSave, onCancel 
               </label>
             ))}
           </div>
-          {regexMode === "custom" && <div className="form-row schema-custom-regex"><label htmlFor="schema-custom-regex">Custom pattern</label><input id="schema-custom-regex" type="text" value={regex} onChange={(event) => setRegex(event.target.value)} placeholder="^[A-Z0-9]{1,7}$" /></div>}
+          {regexMode === "custom" && (
+            <div className="schema-custom-builder" style={{ marginTop: '24px' }}>
+              <div style={{ marginBottom: '24px' }}>
+                <h4 style={{ margin: '0 0 12px', fontSize: '14px', color: 'var(--text)' }}>Allowed Characters</h4>
+                <div className="schema-builder-options schema-regex-grid">
+                  <label className={`schema-regex-option${cbLetters ? " active" : ""}`}>
+                    <input type="checkbox" checked={cbLetters} onChange={e => setCbLetters(e.target.checked)} />
+                    <span><strong>Letters</strong><small>a-z, A-Z</small></span>
+                  </label>
+                  <label className={`schema-regex-option${cbNumbers ? " active" : ""}`}>
+                    <input type="checkbox" checked={cbNumbers} onChange={e => setCbNumbers(e.target.checked)} />
+                    <span><strong>Numbers</strong><small>0-9</small></span>
+                  </label>
+                  <label className={`schema-regex-option${cbSpaces ? " active" : ""}`}>
+                    <input type="checkbox" checked={cbSpaces} onChange={e => setCbSpaces(e.target.checked)} />
+                    <span><strong>Spaces</strong><small>Whitespace</small></span>
+                  </label>
+                </div>
+              </div>
+
+              <div style={{ marginBottom: '24px' }}>
+                <h4 style={{ margin: '0 0 12px', fontSize: '14px', color: 'var(--text)' }}>Special Characters</h4>
+                <div className="schema-builder-options schema-regex-grid">
+                  <label className={`schema-regex-option${cbHyphen ? " active" : ""}`}>
+                    <input type="checkbox" checked={cbHyphen} onChange={e => setCbHyphen(e.target.checked)} />
+                    <span><strong>Hyphen</strong><small><b>-</b></small></span>
+                  </label>
+                  <label className={`schema-regex-option${cbDot ? " active" : ""}`}>
+                    <input type="checkbox" checked={cbDot} onChange={e => setCbDot(e.target.checked)} />
+                    <span><strong>Dot</strong><small><b>.</b></small></span>
+                  </label>
+                  <label className={`schema-regex-option${cbComma ? " active" : ""}`}>
+                    <input type="checkbox" checked={cbComma} onChange={e => setCbComma(e.target.checked)} />
+                    <span><strong>Comma</strong><small><b>,</b></small></span>
+                  </label>
+                  <label className={`schema-regex-option${cbApostrophe ? " active" : ""}`}>
+                    <input type="checkbox" checked={cbApostrophe} onChange={e => setCbApostrophe(e.target.checked)} />
+                    <span><strong>Apostrophe</strong><small><b>'</b></small></span>
+                  </label>
+                  <label className={`schema-regex-option${cbParentheses ? " active" : ""}`}>
+                    <input type="checkbox" checked={cbParentheses} onChange={e => setCbParentheses(e.target.checked)} />
+                    <span><strong>Parentheses</strong><small><b>( )</b></small></span>
+                  </label>
+                  <label className={`schema-regex-option${cbUnderscore ? " active" : ""}`}>
+                    <input type="checkbox" checked={cbUnderscore} onChange={e => setCbUnderscore(e.target.checked)} />
+                    <span><strong>Underscore</strong><small><b>_</b></small></span>
+                  </label>
+                  <label className={`schema-regex-option${cbSlash ? " active" : ""}`}>
+                    <input type="checkbox" checked={cbSlash} onChange={e => setCbSlash(e.target.checked)} />
+                    <span><strong>Slash</strong><small><b>/</b></small></span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="form-row">
+                <label htmlFor="schema-custom-other">Other characters</label>
+                <input id="schema-custom-other" type="text" value={otherChars} onChange={e => setOtherChars(e.target.value)} placeholder="e.g. % $ !" />
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -164,7 +270,7 @@ export default function FieldEditor({ field, nextDisplayOrder, onSave, onCancel 
           </button>
           {showAdvanced && (
             <div className="schema-advanced-grid">
-              {fieldType === "text" && <div className="form-row"><label htmlFor="schema-max-length">Maximum length</label><input id="schema-max-length" type="number" min="1" value={maxLength} onChange={(event) => setMaxLength(event.target.value)} placeholder="Example: 50" /></div>}
+              {fieldType === "text" && <div className="form-row"><label htmlFor="schema-max-length">Maximum length</label><input id="schema-max-length" type="number" min="1" value={maxLength} onChange={(event) => setMaxLength(event.target.value)} placeholder={regexMode === "numbers" ? "12" : regexMode === "letters" || regexMode === "alphanumeric" ? "255" : regexMode === "email" ? "25" : "Example: 50"} /></div>}
               {fieldType === "text" && <label className="schema-switch-card"><span><strong>Force uppercase</strong><small>Normalize text before saving.</small></span><input type="checkbox" checked={uppercase} onChange={(event) => setUppercase(event.target.checked)} /></label>}
               <label className="schema-switch-card"><span><strong>Unique value</strong><small>Reject duplicate values.</small></span><input type="checkbox" checked={unique} onChange={(event) => setUnique(event.target.checked)} /></label>
             </div>
