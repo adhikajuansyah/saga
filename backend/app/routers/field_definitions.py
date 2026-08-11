@@ -11,6 +11,7 @@ from app.schemas.field_definition import (
     FieldDefinitionOut,
     FieldDefinitionUpdate,
 )
+from app.crud.system_log import log_action
 
 router = APIRouter(prefix="/mapping-workspaces/{slug}/fields", tags=["mapping-workspace-fields"])
 
@@ -44,7 +45,11 @@ def create_field(
     current_user: User = Depends(require_division_admin),
 ):
     business_case = _get_business_case_or_404(db, slug, current_user)
-    return crud.create_field_definition(db, business_case.id, payload)
+    new_field = crud.create_field_definition(db, business_case.id, payload)
+    new_data = FieldDefinitionOut.model_validate(new_field).model_dump(mode="json")
+    log_action(db, "business_case", business_case.id, "create_field", current_user.username, new_data=new_data)
+    db.commit()
+    return new_field
 
 
 @router.put("/{field_id}", response_model=FieldDefinitionOut)
@@ -59,7 +64,13 @@ def update_field(
     field = crud.get_field_definition(db, field_id)
     if not field or field.business_case_id != business_case.id:
         raise HTTPException(status_code=404, detail="Field definition not found")
-    return crud.update_field_definition(db, field, payload)
+    
+    old_data = FieldDefinitionOut.model_validate(field).model_dump(mode="json")
+    updated_field = crud.update_field_definition(db, field, payload)
+    new_data = FieldDefinitionOut.model_validate(updated_field).model_dump(mode="json")
+    log_action(db, "business_case", business_case.id, "update_field", current_user.username, old_data=old_data, new_data=new_data)
+    db.commit()
+    return updated_field
 
 
 @router.delete("/{field_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -70,4 +81,8 @@ def delete_field(
     field = crud.get_field_definition(db, field_id)
     if not field or field.business_case_id != business_case.id:
         raise HTTPException(status_code=404, detail="Field definition not found")
+        
+    old_data = FieldDefinitionOut.model_validate(field).model_dump(mode="json")
     crud.delete_field_definition(db, field)
+    log_action(db, "business_case", business_case.id, "delete_field", current_user.username, old_data=old_data)
+    db.commit()

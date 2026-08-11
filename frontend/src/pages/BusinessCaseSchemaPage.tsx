@@ -2,8 +2,10 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { createFieldDefinition, deleteFieldDefinition, getBusinessCase, updateFieldDefinition } from "../api/businessCases";
 import { extractErrorMessage } from "../api/errors";
+import { getSystemLogs, type SystemLog } from "../api/logs";
 import type { BusinessCaseDetail, FieldDefinition, FieldType } from "../types";
 import FieldEditor from "../components/FieldEditor";
+import SystemLogViewer from "../components/SystemLogViewer";
 
 const TYPE_LABELS: Record<FieldType, string> = {
   text: "Text",
@@ -30,13 +32,17 @@ export default function BusinessCaseSchemaPage() {
   const [error, setError] = useState<string | null>(null);
   const [editingField, setEditingField] = useState<FieldDefinition | null>(null);
   const [showNewField, setShowNewField] = useState(false);
+  const [logs, setLogs] = useState<SystemLog[]>([]);
+  const [viewingLogsFor, setViewingLogsFor] = useState<FieldDefinition | null>(null);
 
   const load = useCallback(async () => {
     if (!slug) return;
     setLoading(true);
     setError(null);
     try {
-      setBusinessCase(await getBusinessCase(slug));
+      const bc = await getBusinessCase(slug);
+      setBusinessCase(bc);
+      setLogs(await getSystemLogs("business_case", bc.id));
     } catch (loadError) {
       setError(extractErrorMessage(loadError, "Gagal memuat schema"));
     } finally {
@@ -99,8 +105,13 @@ export default function BusinessCaseSchemaPage() {
           <h1>{businessCase.name}</h1>
           <p>Define how users enter data and how every value is validated before it moves downstream.</p>
         </div>
-        <button type="button" className="schema-add-button" onClick={() => { setEditingField(null); setShowNewField((visible) => !visible); }}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>{showNewField ? "Close editor" : "Add field"}
+        <button type="button" className={`schema-add-button${showNewField ? " is-close" : ""}`} onClick={() => { setEditingField(null); setShowNewField((visible) => !visible); }}>
+          {showNewField ? (
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor"><path d="M18 6L6 18M6 6l12 12" /></svg>
+          ) : (
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          )}
+          {showNewField ? "Close editor" : "Add field"}
         </button>
       </section>
 
@@ -141,6 +152,7 @@ export default function BusinessCaseSchemaPage() {
                       </td>
                       <td className="schema-actions">
                         <button type="button" onClick={() => { setShowNewField(false); setEditingField(field); }}>Edit</button>
+                        <button type="button" className="secondary" onClick={() => setViewingLogsFor(field)}>Logs</button>
                         <button type="button" className="danger" onClick={() => handleDelete(field)}>Delete</button>
                       </td>
                     </tr>
@@ -162,6 +174,64 @@ export default function BusinessCaseSchemaPage() {
           </table>
         </div>
       </section>
+
+      <section className="schema-table-card" style={{ marginTop: '32px' }}>
+        <header className="schema-table-heading">
+          <div><p>Audit trail</p><h2>Action logs</h2></div>
+          <span>History of field definition changes</span>
+        </header>
+        <div className="table-responsive schema-table-scroll system-log-scroll">
+          <table className="schema-table admin-table system-log-table">
+            <thead><tr><th>Action</th><th>Changed by</th><th>Timestamp</th><th>Changes</th></tr></thead>
+            <tbody>
+              {logs.filter(log => log.action.includes("field")).map((log) => (
+                <tr key={log.id}>
+                  <td><span className={`audit-action audit-action-${log.action.toLowerCase()}`}>{log.action.toUpperCase()}</span></td>
+                  <td>{log.changed_by || "System"}</td>
+                  <td>{new Date(log.changed_at.endsWith("Z") ? log.changed_at : `${log.changed_at}Z`).toLocaleString("id-ID", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</td>
+                  <td>
+                    {log.action === "create_field" && <span className="audit-note create">Field ditambahkan.</span>}
+                    {log.action === "delete_field" && <span className="audit-note delete">Field dihapus.</span>}
+                    {log.action === "update_field" && log.old_data && log.new_data && (
+                      <div className="audit-diff">
+                        {Array.from(new Set([...Object.keys(log.old_data), ...Object.keys(log.new_data)])).map(key => {
+                          const oldV = log.old_data![key];
+                          const newV = log.new_data![key];
+                          
+                          const oldStr = typeof oldV === 'object' && oldV !== null ? JSON.stringify(oldV) : (oldV ? String(oldV) : "(kosong)");
+                          const newStr = typeof newV === 'object' && newV !== null ? JSON.stringify(newV) : (newV ? String(newV) : "(kosong)");
+
+                          if (oldStr === newStr) return null;
+                          return (
+                            <div key={key} className="audit-diff-row">
+                              <span className="audit-diff-key">{key}</span>
+                              <span className="audit-diff-old">{oldStr}</span>
+                              <span className="audit-diff-arrow">→</span>
+                              <span className="audit-diff-new">{newStr}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {logs.filter(log => log.action.includes("field")).length === 0 && (
+                <tr><td colSpan={4} className="schema-empty"><span>-</span><strong>No audit history</strong><p>Changes for this schema will appear here.</p></td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {viewingLogsFor && (
+        <SystemLogViewer 
+          entityName={`Field: ${viewingLogsFor.field_label}`} 
+          logs={logs.filter(log => log.old_data?.field_name === viewingLogsFor.field_name || log.new_data?.field_name === viewingLogsFor.field_name)} 
+          onClose={() => setViewingLogsFor(null)} 
+          loading={false} 
+        />
+      )}
     </div>
   );
 }

@@ -10,8 +10,8 @@ interface Props {
 
 export default function SystemLogViewer({ entityName, logs, onClose, loading }: Props) {
   function renderChanges(oldData: Record<string, unknown> | null, newData: Record<string, unknown> | null, action: string) {
-    if (action.toUpperCase() === "CREATE") return <span className="audit-note create">Data baru ditambahkan.</span>;
-    if (action.toUpperCase() === "DELETE") return <span className="audit-note delete">Data dihapus.</span>;
+    if (action.toUpperCase().includes("CREATE")) return <span className="audit-note create">Data baru ditambahkan.</span>;
+    if (action.toUpperCase().includes("DELETE")) return <span className="audit-note delete">Data dihapus.</span>;
     if (!oldData || !newData) return <span>—</span>;
 
     const changes: ReactNode[] = [];
@@ -19,10 +19,14 @@ export default function SystemLogViewer({ entityName, logs, onClose, loading }: 
     allKeys.forEach((key) => {
       const oldValue = oldData[key];
       const newValue = newData[key];
-      if ((key === "password" || key === "hashed_password") && oldValue !== newValue) {
+      
+      const oldStr = typeof oldValue === 'object' && oldValue !== null ? JSON.stringify(oldValue) : (oldValue ? String(oldValue) : "(kosong)");
+      const newStr = typeof newValue === 'object' && newValue !== null ? JSON.stringify(newValue) : (newValue ? String(newValue) : "(kosong)");
+
+      if ((key === "password" || key === "hashed_password") && oldStr !== newStr) {
         changes.push(<div key={key} className="audit-diff-row"><span className="audit-diff-key">password</span><span className="audit-diff-note">Password diubah</span></div>);
-      } else if (oldValue !== newValue) {
-        changes.push(<div key={key} className="audit-diff-row"><span className="audit-diff-key">{key}</span><span className="audit-diff-old">{oldValue ? String(oldValue) : "(kosong)"}</span><span className="audit-diff-arrow">→</span><span className="audit-diff-new">{newValue ? String(newValue) : "(kosong)"}</span></div>);
+      } else if (oldStr !== newStr) {
+        changes.push(<div key={key} className="audit-diff-row"><span className="audit-diff-key">{key}</span><span className="audit-diff-old">{oldStr}</span><span className="audit-diff-arrow">→</span><span className="audit-diff-new">{newStr}</span></div>);
       }
     });
     return changes.length > 0 ? <div className="audit-diff">{changes}</div> : <span className="audit-note">Tidak ada nilai data yang berubah.</span>;

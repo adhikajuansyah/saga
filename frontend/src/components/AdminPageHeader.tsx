@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type AdminIconName = "users" | "companies" | "divisions" | "plus" | "search" | "edit" | "delete" | "history";
+export type AdminIconName = "users" | "companies" | "divisions" | "plus" | "search" | "edit" | "delete" | "history" | "x";
 
 export function AdminIcon({ name }: { name: AdminIconName }) {
   const paths: Record<AdminIconName, ReactNode> = {
@@ -12,6 +12,7 @@ export function AdminIcon({ name }: { name: AdminIconName }) {
     edit: <path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z" />,
     delete: <path d="M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6M10 11v5M14 11v5" />,
     history: <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" />,
+    x: <path d="M18 6L6 18M6 6l12 12" />,
   };
   return <svg className="admin-icon" viewBox="0 0 24 24" aria-hidden="true">{paths[name]}</svg>;
 }
@@ -36,7 +37,7 @@ export default function AdminPageHeader({ icon, eyebrow, title, description, cou
       <div className="admin-hero-copy"><p>{eyebrow}</p><h1>{title}</h1><span>{description}</span></div>
       <div className="admin-hero-side">
         <div className="admin-hero-count"><strong>{count}</strong><span>{countLabel}</span></div>
-        <button type="button" className="admin-primary-button" onClick={onAction}><AdminIcon name="plus" />{actionActive ? actionActiveLabel : actionLabel}</button>
+        <button type="button" className={`admin-primary-button${actionActive ? " is-close" : ""}`} onClick={onAction}><AdminIcon name={actionActive ? "x" : "plus"} />{actionActive ? actionActiveLabel : actionLabel}</button>
       </div>
     </section>
   );

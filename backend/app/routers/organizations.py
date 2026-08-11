@@ -63,9 +63,6 @@ def delete_company(company_id: int, db: Session = Depends(get_db), current_user:
 def list_divisions(db: Session = Depends(get_db), current_user: User = Depends(require_division_admin)):
     if current_user.role == UserRole.superuser:
         return crud.get_divisions(db)
-    if current_user.role == UserRole.division_admin:
-        divs = crud.get_divisions(db, company_id=current_user.company_id)
-        return [d for d in divs if d.id == current_user.division_id]
     return crud.get_divisions(db, company_id=current_user.company_id)
 
 @router.post("/divisions", response_model=DivisionOut, status_code=status.HTTP_201_CREATED)

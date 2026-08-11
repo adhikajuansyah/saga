@@ -108,8 +108,12 @@ export default function BusinessCaseListPage() {
           <input type="search" aria-label="Search Mapping Workspaces" placeholder="Search by name, slug, or description..." value={search} onChange={(event) => setSearch(event.target.value)} />
         </div>
         {canCreate && (
-          <button type="button" className="workspace-new-button" onClick={() => setShowForm((visible) => !visible)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          <button type="button" className={`workspace-new-button${showForm ? " is-close" : ""}`} onClick={() => setShowForm((visible) => !visible)}>
+            {showForm ? (
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+            ) : (
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            )}
             {showForm ? "Close form" : "New Mapping Workspace"}
           </button>
         )}
@@ -165,6 +169,16 @@ export default function BusinessCaseListPage() {
               <div className="workspace-card-top">
                 <span className="workspace-card-icon"><WorkspaceIcon /></span>
                 <span className="workspace-card-slug">{businessCase.slug}</span>
+                {businessCase.company_name && businessCase.division_name && (
+                  <div className="workspace-card-ownership-group" style={{ marginLeft: "auto", display: "flex", gap: "6px", flexWrap: "wrap", justifyContent: "flex-end", maxWidth: "50%" }}>
+                    <span className="workspace-card-ownership" style={{ fontSize: "11px", backgroundColor: "var(--surface)", color: "var(--text-muted)", padding: "2px 6px", borderRadius: "4px", border: "1px solid var(--border)", fontWeight: 500, whiteSpace: "nowrap" }}>
+                      {businessCase.company_name}
+                    </span>
+                    <span className="workspace-card-ownership" style={{ fontSize: "11px", backgroundColor: "var(--surface)", color: "var(--text-muted)", padding: "2px 6px", borderRadius: "4px", border: "1px solid var(--border)", fontWeight: 500, whiteSpace: "nowrap" }}>
+                      {businessCase.division_name}
+                    </span>
+                  </div>
+                )}
               </div>
               <div className="workspace-card-copy">
                 <h3>{businessCase.name}</h3>

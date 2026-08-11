@@ -94,8 +94,41 @@ def update_user(
 
     if payload.password is not None:
         user.hashed_password = hash_password(payload.password)
+
+    if payload.company_id is not None and payload.company_id != user.company_id:
+        if current_user.role != UserRole.superuser:
+            raise HTTPException(status_code=403, detail="Only superuser can change user company")
+        from app.models.company import Company
+        if not db.query(Company).filter(Company.id == payload.company_id).first():
+            raise HTTPException(status_code=404, detail="Target company not found")
+        old_data["company_id"] = user.company_id
+        user.company_id = payload.company_id
+
+    if payload.division_id is not None and payload.division_id != user.division_id:
+        from app.models.division import Division
+        new_div = db.query(Division).filter(Division.id == payload.division_id).first()
+        if not new_div:
+            raise HTTPException(status_code=404, detail="Target division not found")
         
-    log_action(db, "user", user.id, "update", current_user.username, old_data=old_data, new_data={"username": user.username, "role": user.role})
+        target_company = payload.company_id if payload.company_id is not None else user.company_id
+        
+        if current_user.role in [UserRole.company_admin, UserRole.division_admin]:
+            if new_div.company_id != current_user.company_id:
+                raise HTTPException(status_code=403, detail="Cannot move user to a division in another company")
+        elif current_user.role == UserRole.superuser:
+            if new_div.company_id != target_company:
+                raise HTTPException(status_code=400, detail="Division must belong to the user's company")
+                
+        old_data["division_id"] = user.division_id
+        user.division_id = payload.division_id
+        
+    new_data = {"username": user.username, "role": user.role}
+    if "company_id" in old_data:
+        new_data["company_id"] = user.company_id
+    if "division_id" in old_data:
+        new_data["division_id"] = user.division_id
+        
+    log_action(db, "user", user.id, "update", current_user.username, old_data=old_data, new_data=new_data)
 
     db.commit()
     db.refresh(user)

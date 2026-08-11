@@ -76,17 +76,19 @@ def update_business_case(
     slug: str,
     payload: BusinessCaseUpdate,
     db: Session = Depends(get_db),
-    _=Depends(require_division_admin),
+    current_user: User = Depends(require_division_admin),
 ):
     business_case = crud.get_business_case_by_slug(db, slug)
     if not business_case:
         raise HTTPException(status_code=404, detail="Mapping workspace not found")
+    _check_bc_permission(db, current_user, business_case.id)
     return crud.update_business_case(db, business_case, payload)
 
 
 @router.delete("/{slug}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_business_case(slug: str, db: Session = Depends(get_db), _=Depends(require_division_admin)):
+def delete_business_case(slug: str, db: Session = Depends(get_db), current_user: User = Depends(require_division_admin)):
     business_case = crud.get_business_case_by_slug(db, slug)
     if not business_case:
         raise HTTPException(status_code=404, detail="Mapping workspace not found")
+    _check_bc_permission(db, current_user, business_case.id)
     crud.delete_business_case(db, business_case)

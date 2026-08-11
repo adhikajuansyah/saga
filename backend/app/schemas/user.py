@@ -18,6 +18,8 @@ class UserUpdate(BaseModel):
     username: str | None = None
     role: UserRole | None = None
     password: str | None = None
+    company_id: int | None = None
+    division_id: int | None = None
 
 
 from app.schemas.organization import CompanyOut, DivisionOut

@@ -29,3 +29,11 @@ class BusinessCase(Base):
         back_populates="business_case",
         cascade="all, delete-orphan",
     )
+
+    @property
+    def division_name(self) -> str | None:
+        return self.division.name if self.division else None
+
+    @property
+    def company_name(self) -> str | None:
+        return self.division.company.name if self.division and self.division.company else None

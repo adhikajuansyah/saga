@@ -24,7 +24,10 @@ export default function RecordsPage() {
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [editingRecord, setEditingRecord] = useState<RecordItem | null>(null);
-  const [exportFormat, setExportFormat] = useState("xlsx");
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const [showImportMenu, setShowImportMenu] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+  const importMenuRef = useRef<HTMLDivElement>(null);
   const [sortBy, setSortBy] = useState<string | undefined>(undefined);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [historyRecord, setHistoryRecord] = useState<RecordItem | null>(null);
@@ -41,6 +44,19 @@ export default function RecordsPage() {
       .then(setBusinessCase)
       .catch((error) => setBusinessCaseError(extractErrorMessage(error, "Gagal memuat Mapping Workspace")));
   }, [slug]);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
+        setShowExportMenu(false);
+      }
+      if (importMenuRef.current && !importMenuRef.current.contains(event.target as Node)) {
+        setShowImportMenu(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   const loadRecords = useCallback(async () => {
     if (!slug) return;
@@ -105,13 +121,14 @@ export default function RecordsPage() {
     }
   }
 
-  async function handleExport() {
+  async function handleExport(format: string) {
+    setShowExportMenu(false);
     try {
-      const blob = await exportRecords(slug!, exportFormat);
+      const blob = await exportRecords(slug!, format);
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `${slug}_export.${exportFormat}`;
+      link.download = `${slug}_export.${format}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -122,6 +139,7 @@ export default function RecordsPage() {
   }
 
   async function handleImport(event: React.ChangeEvent<HTMLInputElement>) {
+    setShowImportMenu(false);
     const file = event.target.files?.[0];
     if (!file) return;
     setLoading(true);
@@ -204,23 +222,47 @@ export default function RecordsPage() {
         </div>
 
         <div className="records-toolbar-actions">
-          {canEdit && (
-            <>
-              <input type="file" accept=".csv, .xlsx" ref={fileInputRef} className="visually-hidden" onChange={handleImport} />
-              <button type="button" className="records-button secondary" onClick={() => fileInputRef.current?.click()}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16" /></svg>Import
+            {canEdit && (
+              <div className="records-action-dropdown" ref={importMenuRef}>
+                <input type="file" accept=".xlsx" ref={fileInputRef} className="visually-hidden" onChange={handleImport} />
+                <button type="button" className={`records-button secondary ${showImportMenu ? "active" : ""}`} onClick={() => setShowImportMenu((v) => !v)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16" /></svg>Import
+                </button>
+                {showImportMenu && (
+                  <div className="records-dropdown-menu">
+                    <button type="button" className="records-dropdown-item" onClick={() => fileInputRef.current?.click()}>
+                      <span>Excel</span>
+                      <span className="format-badge excel">.xlsx</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="records-action-dropdown" ref={exportMenuRef}>
+              <button type="button" className={`records-button secondary ${showExportMenu ? "active" : ""}`} onClick={() => setShowExportMenu((v) => !v)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16" /></svg>Export
               </button>
-            </>
-          )}
-          <div className="records-export-group">
-            <select aria-label="Export format" value={exportFormat} onChange={(event) => setExportFormat(event.target.value)}><option value="xlsx">Excel</option><option value="csv">CSV</option></select>
-            <button type="button" className="records-button secondary" onClick={handleExport}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16" /></svg>Export
-            </button>
-          </div>
+              {showExportMenu && (
+                <div className="records-dropdown-menu">
+                  <button type="button" className="records-dropdown-item" onClick={() => handleExport("csv")}>
+                    <span>CSV</span>
+                    <span className="format-badge csv">.csv</span>
+                  </button>
+                  <button type="button" className="records-dropdown-item" onClick={() => handleExport("xlsx")}>
+                    <span>Excel</span>
+                    <span className="format-badge excel">.xlsx</span>
+                  </button>
+                </div>
+              )}
+            </div>
           {canEdit && (
-            <button type="button" className="records-button primary" onClick={() => { setEditingRecord(null); setShowCreate((visible) => !visible); }}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>{showCreate ? "Close form" : "Add record"}
+            <button type="button" className={`records-button primary${showCreate ? " is-close" : ""}`} onClick={() => { setEditingRecord(null); setShowCreate((visible) => !visible); }}>
+              {showCreate ? (
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+              ) : (
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              )}
+              {showCreate ? "Close form" : "Add record"}
             </button>
           )}
         </div>
