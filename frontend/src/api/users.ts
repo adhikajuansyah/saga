@@ -6,9 +6,28 @@ export interface PermissionItem {
   business_case_id: number;
 }
 
-export async function listUsers(): Promise<User[]> {
-  const response = await apiClient.get("/users");
-  return response.data as User[];
+export interface PaginatedUsers {
+  total: number;
+  page: number;
+  page_size: number;
+  items: User[];
+}
+
+export async function listUsers(
+  page: number = 1,
+  pageSize: number = 20,
+  search: string = "",
+  role: string = ""
+): Promise<PaginatedUsers> {
+  const query = new URLSearchParams({
+    page: page.toString(),
+    page_size: pageSize.toString(),
+  });
+  if (search) query.append("search", search);
+  if (role) query.append("role", role);
+
+  const response = await apiClient.get(`/users?${query.toString()}`);
+  return response.data as PaginatedUsers;
 }
 
 export async function createUser(payload: {

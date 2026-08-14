@@ -14,6 +14,9 @@ export default function DivisionsPage() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [name, setName] = useState("");
   const [companyId, setCompanyId] = useState<number | "">("");
   const [error, setError] = useState<string | null>(null);
@@ -29,26 +32,33 @@ export default function DivisionsPage() {
     setLoading(true);
     setActionError(null);
     try {
-      const [divisionItems, companyItems] = await Promise.all([listDivisions(), listCompanies()]);
-      setDivisions(divisionItems);
-      setCompanies(companyItems);
+      const [divisionPage, companyPage] = await Promise.all([
+        listDivisions(page, 20, debouncedSearch), 
+        listCompanies(1, 1000)
+      ]);
+      setDivisions(divisionPage.items);
+      setTotal(divisionPage.total);
+      setCompanies(companyPage.items);
       if (user?.role === "company_admin" && user.company_id) setCompanyId(user.company_id);
-      else if (companyItems.length > 0) setCompanyId((current) => current || companyItems[0].id);
+      else if (companyPage.items.length > 0) setCompanyId((current) => current || companyPage.items[0].id);
     } catch (loadError) {
       setActionError(extractErrorMessage(loadError, "Failed to load divisions"));
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, page, debouncedSearch]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => { setPage(1); }, [debouncedSearch]);
 
   useEffect(() => { load(); }, [load]);
 
   const companyNameById = useMemo(() => new Map(companies.map((company) => [company.id, company.name])), [companies]);
-  const filteredDivisions = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
-    if (!keyword) return divisions;
-    return divisions.filter((division) => `${division.name} ${companyNameById.get(division.company_id) || ""}`.toLowerCase().includes(keyword));
-  }, [companyNameById, divisions, search]);
+  const filteredDivisions = divisions; // Handled by server
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
@@ -147,6 +157,14 @@ export default function DivisionsPage() {
             </tbody>
           </table>
         </div>
+        <footer className="records-pagination">
+          <span>Showing <strong>{total === 0 ? 0 : (page - 1) * 20 + 1}–{Math.min(page * 20, total)}</strong> of <strong>{total}</strong></span>
+          <div>
+            <button type="button" className="pagination-button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)} aria-label="Previous page">←</button>
+            <span>Page <strong>{page}</strong> of {Math.max(1, Math.ceil(total / 20))}</span>
+            <button type="button" className="pagination-button" disabled={page >= Math.max(1, Math.ceil(total / 20))} onClick={() => setPage((current) => current + 1)} aria-label="Next page">→</button>
+          </div>
+        </footer>
       </section>
 
       {editingDivision && (

@@ -30,3 +30,17 @@ class DivisionOut(DivisionBase):
     model_config = ConfigDict(from_attributes=True)
     id: int
     created_at: datetime
+
+
+class CompanyPage(BaseModel):
+    total: int
+    page: int
+    page_size: int
+    items: list[CompanyOut]
+
+
+class DivisionPage(BaseModel):
+    total: int
+    page: int
+    page_size: int
+    items: list[DivisionOut]

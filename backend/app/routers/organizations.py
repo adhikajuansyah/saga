@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -6,19 +6,30 @@ from app.crud import organization as crud
 from app.core.deps import get_current_user, require_superuser, require_company_admin, require_division_admin
 from app.database import get_db
 from app.models.user import User, UserRole
-from app.schemas.organization import CompanyCreate, CompanyOut, CompanyUpdate, DivisionCreate, DivisionOut, DivisionUpdate
+from app.schemas.organization import CompanyCreate, CompanyOut, CompanyUpdate, DivisionCreate, DivisionOut, DivisionUpdate, CompanyPage, DivisionPage
 from app.crud.system_log import log_action
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
 
-@router.get("/companies", response_model=list[CompanyOut])
-def list_companies(db: Session = Depends(get_db), current_user: User = Depends(require_division_admin)):
-    # Superuser gets all, Company admin and Division admin get only their own
+@router.get("/companies", response_model=CompanyPage)
+def list_companies(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=200),
+    search: str | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_division_admin)
+):
     if current_user.role == UserRole.superuser:
-        return crud.get_companies(db)
-    # Filter for company admin and division admin
-    comps = crud.get_companies(db)
-    return [c for c in comps if c.id == current_user.company_id]
+        total, items = crud.get_companies(db, page, page_size, search)
+    else:
+        # Filter for company admin and division admin (only their own company)
+        total, all_comps = crud.get_companies(db, 1, 1000, search) # Fetch all for now to filter, or properly filter in crud.
+        items = [c for c in all_comps if c.id == current_user.company_id]
+        total = len(items)
+        # Apply manual pagination
+        items = items[(page-1)*page_size : page*page_size]
+
+    return CompanyPage(total=total, page=page, page_size=page_size, items=items)
 
 @router.post("/companies", response_model=CompanyOut, status_code=status.HTTP_201_CREATED)
 def create_company(payload: CompanyCreate, db: Session = Depends(get_db), current_user: User = Depends(require_superuser)):
@@ -59,11 +70,17 @@ def delete_company(company_id: int, db: Session = Depends(get_db), current_user:
     db.commit()
 
 
-@router.get("/divisions", response_model=list[DivisionOut])
-def list_divisions(db: Session = Depends(get_db), current_user: User = Depends(require_division_admin)):
-    if current_user.role == UserRole.superuser:
-        return crud.get_divisions(db)
-    return crud.get_divisions(db, company_id=current_user.company_id)
+@router.get("/divisions", response_model=DivisionPage)
+def list_divisions(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=200),
+    search: str | None = None,
+    db: Session = Depends(get_db), 
+    current_user: User = Depends(require_division_admin)
+):
+    company_id = None if current_user.role == UserRole.superuser else current_user.company_id
+    total, items = crud.get_divisions(db, company_id=company_id, page=page, page_size=page_size, search=search)
+    return DivisionPage(total=total, page=page, page_size=page_size, items=items)
 
 @router.post("/divisions", response_model=DivisionOut, status_code=status.HTTP_201_CREATED)
 def create_division(payload: DivisionCreate, db: Session = Depends(get_db), current_user: User = Depends(require_company_admin)):

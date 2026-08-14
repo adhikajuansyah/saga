@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createCompany, deleteCompany, listCompanies, updateCompany } from "../api/organizations";
 import { getSystemLogs, type SystemLog } from "../api/logs";
 import { extractErrorMessage } from "../api/errors";
@@ -11,6 +11,9 @@ export default function CompaniesPage() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [editingCompany, setEditingCompany] = useState<{ id: number; name: string } | null>(null);
@@ -25,20 +28,26 @@ export default function CompaniesPage() {
     setLoading(true);
     setActionError(null);
     try {
-      setCompanies(await listCompanies());
+      const pageData = await listCompanies(page, 20, debouncedSearch);
+      setCompanies(pageData.items);
+      setTotal(pageData.total);
     } catch (loadError) {
       setActionError(extractErrorMessage(loadError, "Failed to load companies"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, debouncedSearch]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => { setPage(1); }, [debouncedSearch]);
 
   useEffect(() => { load(); }, [load]);
 
-  const filteredCompanies = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
-    return keyword ? companies.filter((company) => company.name.toLowerCase().includes(keyword)) : companies;
-  }, [companies, search]);
+  const filteredCompanies = companies; // Handled by server
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
@@ -137,6 +146,14 @@ export default function CompaniesPage() {
             </tbody>
           </table>
         </div>
+        <footer className="records-pagination">
+          <span>Showing <strong>{total === 0 ? 0 : (page - 1) * 20 + 1}–{Math.min(page * 20, total)}</strong> of <strong>{total}</strong></span>
+          <div>
+            <button type="button" className="pagination-button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)} aria-label="Previous page">←</button>
+            <span>Page <strong>{page}</strong> of {Math.max(1, Math.ceil(total / 20))}</span>
+            <button type="button" className="pagination-button" disabled={page >= Math.max(1, Math.ceil(total / 20))} onClick={() => setPage((current) => current + 1)} aria-label="Next page">→</button>
+          </div>
+        </footer>
       </section>
 
       {editingCompany && (

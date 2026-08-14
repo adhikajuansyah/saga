@@ -21,6 +21,9 @@ export default function UsersPage() {
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [selectedRoleFilter, setSelectedRoleFilter] = useState<UserRole>("superuser");
   const [viewingLogsFor, setViewingLogsFor] = useState<User | null>(null);
   const [logs, setLogs] = useState<SystemLog[]>([]);
@@ -45,16 +48,28 @@ export default function UsersPage() {
     setLoading(true);
     setActionError(null);
     try {
-      const [userItems, companyItems, divisionItems] = await Promise.all([listUsers(), listCompanies(), listDivisions()]);
-      setUsers(userItems);
-      setCompanies(companyItems);
-      setDivisions(divisionItems);
+      const [userPage, companyPage, divisionPage] = await Promise.all([
+        listUsers(page, 20, debouncedSearch, selectedRoleFilter),
+        listCompanies(1, 1000), 
+        listDivisions(1, 1000)
+      ]);
+      setUsers(userPage.items);
+      setTotal(userPage.total);
+      setCompanies(companyPage.items);
+      setDivisions(divisionPage.items);
     } catch (loadError) {
       setActionError(extractErrorMessage(loadError, "Failed to load users"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, debouncedSearch, selectedRoleFilter]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => { setPage(1); }, [debouncedSearch, selectedRoleFilter]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -83,12 +98,7 @@ export default function UsersPage() {
   const companyNameById = useMemo(() => new Map(companies.map((company) => [company.id, company.name])), [companies]);
   const divisionNameById = useMemo(() => new Map(divisions.map((division) => [division.id, division.name])), [divisions]);
   const availableDivisions = divisions.filter((division) => newCompanyId ? division.company_id === Number(newCompanyId) : currentUser?.role === "company_admin" ? division.company_id === currentUser.company_id : true);
-  const filteredUsers = users.filter((user) => {
-    if (user.role !== selectedRoleFilter) return false;
-    const keyword = search.trim().toLowerCase();
-    if (!keyword) return true;
-    return `${user.username} ${companyNameById.get(user.company_id || -1) || ""} ${divisionNameById.get(user.division_id || -1) || ""}`.toLowerCase().includes(keyword);
-  });
+  const filteredUsers = users; // Data is already filtered by backend
   const showCompanyColumn = ["company_admin", "division_admin", "member"].includes(selectedRoleFilter);
   const showDivisionColumn = ["division_admin", "member"].includes(selectedRoleFilter);
   const showActionsColumn = filteredUsers.some(canEditUser);
@@ -158,7 +168,7 @@ export default function UsersPage() {
             <div className="form-row"><label htmlFor="new-password">Temporary password</label><input id="new-password" type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="Set an initial password" required /></div>
             <div className="form-row"><label htmlFor="new-role">Role</label><select id="new-role" value={newRole} onChange={(event) => { setNewRole(event.target.value as UserRole); setNewCompanyId(""); setNewDivisionId(""); }}>{allowedRoles.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}</select></div>
             {currentUser.role === "superuser" && ["company_admin", "division_admin", "member"].includes(newRole) && <div className="form-row"><label htmlFor="new-company">Company</label><select id="new-company" value={newCompanyId} onChange={(event) => { if (event.target.value === "__ADD_COMPANY__") { navigate("/admin/companies"); return; } setNewCompanyId(event.target.value ? Number(event.target.value) : ""); setNewDivisionId(""); }} required><option value="">Select company</option><option value="__ADD_COMPANY__" style={{ backgroundColor: "#4f776e", color: "white", fontWeight: "bold" }}>+ Add new company</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}</select></div>}
-            {(currentUser.role === "superuser" || currentUser.role === "company_admin") && ["division_admin", "member"].includes(newRole) && <div className="form-row"><label htmlFor="new-division">Division</label><select id="new-division" value={newDivisionId} onChange={(event) => { if (event.target.value === "__ADD_DIVISION__") { navigate("/admin/divisions"); return; } setNewDivisionId(event.target.value ? Number(event.target.value) : ""); }} required><option value="">Select division</option><option value="__ADD_DIVISION__" style={{ backgroundColor: "#4f776e", color: "white", fontWeight: "bold" }}>+ Add new division</option>{availableDivisions.map((division) => <option key={division.id} value={division.id}>{division.name}</option>)}</select></div>}
+            {["superuser", "company_admin", "division_admin"].includes(currentUser.role) && ["division_admin", "member"].includes(newRole) && <div className="form-row"><label htmlFor="new-division">Division</label><select id="new-division" value={newDivisionId} onChange={(event) => { if (event.target.value === "__ADD_DIVISION__") { navigate("/admin/divisions"); return; } setNewDivisionId(event.target.value ? Number(event.target.value) : ""); }} required><option value="">Select division</option><option value="__ADD_DIVISION__" style={{ backgroundColor: "#4f776e", color: "white", fontWeight: "bold" }}>+ Add new division</option>{availableDivisions.map((division) => <option key={division.id} value={division.id}>{division.name}</option>)}</select></div>}
             {createError && <div className="form-error">{createError}</div>}
             <div className="form-actions"><button type="submit" disabled={saving}>{saving ? "Creating..." : "Create user"}</button><button type="button" className="secondary" onClick={() => setShowCreate(false)} disabled={saving}>Cancel</button></div>
           </form>
@@ -202,6 +212,14 @@ export default function UsersPage() {
             </tbody>
           </table>
         </div>
+        <footer className="records-pagination">
+          <span>Showing <strong>{total === 0 ? 0 : (page - 1) * 20 + 1}–{Math.min(page * 20, total)}</strong> of <strong>{total}</strong></span>
+          <div>
+            <button type="button" className="pagination-button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)} aria-label="Previous page">←</button>
+            <span>Page <strong>{page}</strong> of {Math.max(1, Math.ceil(total / 20))}</span>
+            <button type="button" className="pagination-button" disabled={page >= Math.max(1, Math.ceil(total / 20))} onClick={() => setPage((current) => current + 1)} aria-label="Next page">→</button>
+          </div>
+        </footer>
       </section>
 
       {editingUser && (

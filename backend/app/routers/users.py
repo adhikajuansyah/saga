@@ -14,18 +14,29 @@ from app.crud.system_log import log_action
 router = APIRouter(prefix="/users", tags=["users"])
 
 
-@router.get("", response_model=list[UserOut])
-def list_users(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    all_users = crud.get_users(db)
-    if current_user.role == UserRole.superuser:
-        return all_users
-    if current_user.role == UserRole.company_admin:
-        return [u for u in all_users if u.company_id == current_user.company_id]
-    if current_user.role == UserRole.division_admin:
-        return [u for u in all_users if u.division_id == current_user.division_id]
-    
-    # members cannot list users
-    raise HTTPException(status_code=403, detail="Not enough permissions")
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+
+from app.schemas.user import UserCreate, UserOut, UserUpdate, UserPage
+
+@router.get("", response_model=UserPage)
+def list_users(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=200),
+    search: str | None = None,
+    role: str | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role == UserRole.member:
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+
+    company_id = current_user.company_id if current_user.role == UserRole.company_admin else None
+    division_id = current_user.division_id if current_user.role == UserRole.division_admin else None
+
+    total, items = crud.get_users(
+        db, page=page, page_size=page_size, search=search, company_id=company_id, division_id=division_id, role=role
+    )
+    return UserPage(total=total, page=page, page_size=page_size, items=items)
 
 
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
