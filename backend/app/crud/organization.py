@@ -3,8 +3,19 @@ from app.models.company import Company
 from app.models.division import Division
 from app.schemas.organization import CompanyCreate, CompanyUpdate, DivisionCreate
 
-def get_companies(db: Session):
-    return db.query(Company).order_by(Company.name).all()
+def get_companies(
+    db: Session,
+    page: int = 1,
+    page_size: int = 20,
+    search: str | None = None
+) -> tuple[int, list[Company]]:
+    q = db.query(Company)
+    if search:
+        q = q.filter(Company.name.ilike(f"%{search}%"))
+    
+    total = q.count()
+    items = q.order_by(Company.name).offset((page - 1) * page_size).limit(page_size).all()
+    return total, items
 
 def get_company(db: Session, company_id: int):
     return db.query(Company).filter(Company.id == company_id).first()
@@ -26,11 +37,22 @@ def delete_company(db: Session, company: Company):
     db.delete(company)
     db.commit()
 
-def get_divisions(db: Session, company_id: int | None = None):
-    q = db.query(Division).order_by(Division.name)
+def get_divisions(
+    db: Session,
+    company_id: int | None = None,
+    page: int = 1,
+    page_size: int = 20,
+    search: str | None = None
+) -> tuple[int, list[Division]]:
+    q = db.query(Division)
     if company_id:
         q = q.filter(Division.company_id == company_id)
-    return q.all()
+    if search:
+        q = q.filter(Division.name.ilike(f"%{search}%"))
+        
+    total = q.count()
+    items = q.order_by(Division.name).offset((page - 1) * page_size).limit(page_size).all()
+    return total, items
 
 def create_division(db: Session, payload: DivisionCreate):
     db_div = Division(name=payload.name, company_id=payload.company_id)

@@ -42,10 +42,10 @@ export default function BusinessCaseListPage() {
       const cases = await listBusinessCases();
       setBusinessCases(cases);
       if (canCreate) {
-        const availableDivisions = await listDivisions();
-        setDivisions(availableDivisions);
+        const availableDivisions = await listDivisions(1, 1000);
+        setDivisions(availableDivisions.items);
         if (user?.division_id) setDivisionId(user.division_id);
-        else if (availableDivisions.length > 0) setDivisionId((current) => current || availableDivisions[0].id);
+        else if (availableDivisions.items.length > 0) setDivisionId((current) => current || availableDivisions.items[0].id);
       }
     } catch (loadError) {
       setError(extractErrorMessage(loadError, "Failed to load Mapping Workspaces"));

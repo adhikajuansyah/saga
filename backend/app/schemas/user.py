@@ -32,4 +32,8 @@ class UserOut(UserBase):
     division: DivisionOut | None = None
 
 
-
+class UserPage(BaseModel):
+    total: int
+    page: int
+    page_size: int
+    items: list[UserOut]
