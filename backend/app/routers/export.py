@@ -8,20 +8,29 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from app.core.authorization import ensure_business_case_access
 from app.crud import business_case as bc_crud
 from app.crud import field_definition as field_crud
 from app.models.record import Record
 from app.core.deps import get_current_user
 from app.database import get_db
+from app.models.user import User
 
 router = APIRouter(prefix="/mapping-workspaces/{slug}/export", tags=["mapping-workspace-export"])
 
 
 @router.get("")
-def export_records(slug: str, format: str = Query("csv"), db: Session = Depends(get_db), _=Depends(get_current_user)):
+def export_records(
+    slug: str,
+    format: str = Query("csv"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     business_case = bc_crud.get_business_case_by_slug(db, slug)
     if not business_case:
         raise HTTPException(status_code=404, detail="Mapping workspace not found")
+
+    ensure_business_case_access(current_user, business_case)
 
     fields = field_crud.get_field_definitions(db, business_case.id)
     records = (

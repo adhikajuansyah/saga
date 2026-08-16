@@ -5,6 +5,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
+from app.limiter import limiter
 from app.main import app
 from app.crud.user import create_user
 from app.models.company import Company
@@ -36,6 +37,8 @@ def db_session():
 
 @pytest.fixture()
 def client(db_session):
+    limiter.reset()
+
     def override_get_db():
         try:
             yield db_session
@@ -46,6 +49,7 @@ def client(db_session):
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+    limiter.reset()
 
 
 @pytest.fixture()

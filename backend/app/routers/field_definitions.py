@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.authorization import ensure_business_case_access
 from app.crud import business_case as bc_crud
 from app.crud import field_definition as crud
 from app.core.deps import get_current_user, require_division_admin
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.database import get_db
 from app.schemas.field_definition import (
     FieldDefinitionCreate,
@@ -21,13 +22,8 @@ def _get_business_case_or_404(db: Session, slug: str, current_user: User | None 
     if not business_case:
         raise HTTPException(status_code=404, detail="Mapping workspace not found")
         
-    if current_user and current_user.role != UserRole.superuser:
-        if current_user.role == UserRole.company_admin:
-            if business_case.division.company_id != current_user.company_id:
-                raise HTTPException(status_code=403, detail="Access to this mapping workspace is not permitted")
-        else:
-            if business_case.division_id != current_user.division_id:
-                raise HTTPException(status_code=403, detail="Access to this mapping workspace is not permitted")
+    if current_user:
+        ensure_business_case_access(current_user, business_case)
     return business_case
 
 
