@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.authorization import ensure_business_case_access
 from app.crud import business_case as crud
 from app.core.deps import get_current_user, require_division_admin
 from app.database import get_db
@@ -19,19 +20,10 @@ router = APIRouter(prefix="/mapping-workspaces", tags=["mapping-workspaces"])
 
 def _check_bc_permission(db: Session, user: User, business_case_id: int):
     """Raise 403 if a user lacks permission for this mapping workspace."""
-    if user.role == UserRole.superuser:
-        return
     bc = crud.get_business_case(db, business_case_id)
     if not bc:
         raise HTTPException(status_code=404, detail="Mapping workspace not found")
-        
-    if user.role == UserRole.company_admin:
-        if bc.division.company_id != user.company_id:
-            raise HTTPException(status_code=403, detail="Access to this mapping workspace is not permitted")
-        return
-        
-    if bc.division_id != user.division_id:
-        raise HTTPException(status_code=403, detail="Access to this mapping workspace is not permitted")
+    ensure_business_case_access(user, bc)
 
 
 @router.get("", response_model=list[BusinessCaseOut])

@@ -7,6 +7,7 @@ from app.crud import user as crud
 from app.crud.user import create_user, get_user_by_username
 from app.database import get_db
 from app.models.business_case import BusinessCase
+from app.models.division import Division
 from app.models.user import User, UserRole
 from app.schemas.user import UserCreate, UserOut, UserUpdate
 from app.crud.system_log import log_action
@@ -17,6 +18,31 @@ router = APIRouter(prefix="/users", tags=["users"])
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.schemas.user import UserCreate, UserOut, UserUpdate, UserPage
+
+
+def _ensure_division_matches_company(
+    db: Session,
+    division_id: int | None,
+    company_id: int | None,
+    current_user: User,
+) -> None:
+    if division_id is None:
+        return
+
+    division = db.query(Division).filter(Division.id == division_id).first()
+    if not division:
+        raise HTTPException(status_code=404, detail="Target division not found")
+
+    if company_id is None or division.company_id != company_id:
+        if current_user.role == UserRole.superuser:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Division must belong to the user's company",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot create a user in a division from another company",
+        )
 
 @router.get("", response_model=UserPage)
 def list_users(
@@ -61,6 +87,8 @@ def create_new_user(payload: UserCreate, db: Session = Depends(get_db), current_
         division_id = current_user.division_id # Force
     else:
         raise HTTPException(status_code=403, detail="Not enough permissions")
+
+    _ensure_division_matches_company(db, division_id, company_id, current_user)
 
     user = create_user(db, username=payload.username, password=payload.password, role=payload.role, company_id=company_id, division_id=division_id)
     log_action(db, "user", user.id, "create", current_user.username, new_data={"username": user.username, "role": user.role})
@@ -169,5 +197,4 @@ def delete_user(
     db.delete(user)
     log_action(db, "user", user_id, "delete", current_user.username, old_data=old_data)
     db.commit()
-
 
